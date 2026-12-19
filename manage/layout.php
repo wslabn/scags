@@ -47,6 +47,16 @@ $user = currentUser();
                         <i class="bi bi-receipt"></i> Expenses
                     </a>
                 </li>
+                <li class="nav-item">
+                    <a class="nav-link" href="<?= APP_URL ?>/inquiries/index.php">
+                        <i class="bi bi-envelope"></i> Inquiries
+                        <?php
+                        $newInquiries = getDB()->query("SELECT COUNT(*) FROM quote_requests WHERE status = 'new'")->fetchColumn();
+                        if ($newInquiries): ?>
+                            <span class="badge bg-danger"><?= (int)$newInquiries ?></span>
+                        <?php endif; ?>
+                    </a>
+                </li>
                 <?php if (isAdmin()): ?>
                 <li class="nav-item">
                     <a class="nav-link" href="<?= APP_URL ?>/users/index.php">

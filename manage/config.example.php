@@ -7,9 +7,18 @@ define('DB_PASS', 'your_database_password');
 define('DB_CHARSET', 'utf8mb4');
 
 // App settings
-define('APP_NAME', 'Scags Pressure Washing');
+define('APP_NAME', 'Scags Exterior Services');
 define('APP_URL', 'https://www.scagspressurewashing.com/manage');
 define('TIMEZONE', 'America/New_York');
+
+// SMTP settings - update on deploy
+define('SMTP_HOST',     'mail.scagsexteriorservices.com');
+define('SMTP_PORT',     465);
+define('SMTP_USER',     'sky@scagsexteriorservices.com');
+define('SMTP_PASS',     'your_email_password');
+define('SMTP_FROM',     'sky@scagsexteriorservices.com');
+define('SMTP_FROM_NAME','Scags Exterior Services');
+define('NOTIFY_EMAIL',  'sky@scagsexteriorservices.com');
 
 date_default_timezone_set(TIMEZONE);
 

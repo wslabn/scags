@@ -26,6 +26,11 @@ $stmt = $db->prepare("SELECT COALESCE(SUM(amount),0) FROM expenses WHERE MONTH(e
 $stmt->execute();
 $expensesThisMonth = $stmt->fetchColumn();
 
+// New inquiries
+$stmt = $db->prepare("SELECT COUNT(*) FROM quote_requests WHERE status = 'new'");
+$stmt->execute();
+$newInquiries = $stmt->fetchColumn();
+
 // Scheduled jobs upcoming (next 7 days)
 $stmt = $db->prepare("
     SELECT j.id, j.scheduled_date, j.service_type, j.status, j.price,
@@ -108,6 +113,21 @@ $statusColors = [
                     <div class="text-muted small">Expenses This Month</div>
                 </div>
             </div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="card border-0 shadow-sm h-100">
+            <a href="<?= APP_URL ?>/inquiries/index.php?status=new" class="text-decoration-none text-dark">
+            <div class="card-body d-flex align-items-center gap-3">
+                <div class="stat-icon bg-info-subtle text-info rounded-3 p-3 fs-3">
+                    <i class="bi bi-envelope"></i>
+                </div>
+                <div>
+                    <div class="fs-2 fw-bold"><?= (int)$newInquiries ?></div>
+                    <div class="text-muted small">New Inquiries</div>
+                </div>
+            </div>
+            </a>
         </div>
     </div>
 </div>

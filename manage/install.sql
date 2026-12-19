@@ -52,6 +52,20 @@ CREATE TABLE `jobs` (
   CONSTRAINT `jobs_user` FOREIGN KEY (`assigned_to`) REFERENCES `users` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE `quote_requests` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `service` varchar(150) NOT NULL,
+  `name` varchar(150) NOT NULL,
+  `phone` varchar(30) DEFAULT NULL,
+  `email` varchar(150) DEFAULT NULL,
+  `address` varchar(255) DEFAULT NULL,
+  `message` text DEFAULT NULL,
+  `status` enum('new','contacted','converted','closed') NOT NULL DEFAULT 'new',
+  `notes` text DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE `expenses` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `expense_date` date NOT NULL,
