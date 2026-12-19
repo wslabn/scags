@@ -13,7 +13,12 @@ Internal CRM and business management system for [scagspressurewashing.com](https
 
 ## Public Website
 
-### Quote Request Form (`index.html` + `submit.php`)
+### Homepage (`index.php`)
+- Fully data-driven — services section and quote form dropdown are both pulled from the database
+- Adding, removing, or reordering a service in the admin panel instantly updates the website
+- No hardcoded service lists anywhere on the public site
+
+### Quote Request Form (`index.php` + `submit.php`)
 - Service selection, name, phone, email, address, and project description fields
 - Submits via fetch (no page reload, no email client popup)
 - On success: displays a confirmation modal
@@ -28,7 +33,7 @@ Internal CRM and business management system for [scagspressurewashing.com](https
 ### Authentication
 - Email and password login with PHP sessions
 - Two roles: **admin** and **employee**
-- Admins can manage users; employees cannot
+- Admins can manage users, services, and all records; employees cannot
 - Inactive accounts cannot log in
 - An admin cannot deactivate their own account
 
@@ -95,19 +100,49 @@ Commercial customers can have multiple service locations, each tracked separatel
 - The **billing contact flag** marks whether a location has its own billing contact or uses the company-level contact — flexible per customer
 - Locations appear in a sidebar on the customer profile and in a full manage view
 - When adding a job for a commercial customer, a location picker loads automatically via AJAX
-- Location contact details appear on the employee schedule view
+- Location contact details appear on the employee schedule view and job details modal
 
 #### 6. Jobs
-Individual service jobs linked to a customer and optionally a location.
+Individual service jobs linked to a customer, a service, and optionally a location.
 
-- Fields: customer, location (commercial), service type, scheduled date, **start time**, price, status, lead person, additional crew, notes
-- Service types: House Wash, Driveway/Concrete, Roof Wash, Deck/Fence, Gutter Cleaning, Fleet Wash, Other (free text)
+- **Job Name** — free text description of the specific work (e.g. "Front driveway and house wash")
+- **Service** — dropdown pulled from the database, matches the website form exactly
+- **Service Properties** — dynamic fields that appear based on the selected service (e.g. sqft, stories, surfaces, frequency) — stored per job
+- Other fields: customer, location (commercial), scheduled date, start time, price, status, lead person, additional crew, notes
 - Statuses: **scheduled**, **in progress**, **complete**, **invoiced**, **paid**
 - **Lead Person** — the employee responsible for the job
-- **Additional Crew** — checkbox list to assign any number of active employees to a single job; crew is assembled per job based on availability
-- When a job is saved, all assigned crew members receive an **email notification** with the date, time, customer, address, and notes
+- **Additional Crew** — checkbox list to assign any number of active employees; crew is assembled per job based on availability
+- When a job is saved, all assigned crew members receive an **email notification** with the date, time, customer, address, job name, and notes
+- When editing a job, only **newly added** crew members are notified
 - Filter by status or search by customer name or service
 - Admin-only: delete job
+
+---
+
+### Services *(admin only)*
+Fully data-driven service management. Changes here update the public website and job form instantly.
+
+- Fields: name, description, icon (emoji/unicode), active flag, sort order
+- **Active/inactive toggle** — inactive services are hidden from the website and the job form
+- **Sort order** — controls the display order on the website services section and in dropdowns
+- Pre-seeded with 6 services: Residential Pressure Washing, Commercial Pressure Washing, Irrigation, Landscape, Painting, Epoxy Flooring
+
+#### Service Properties
+Each service has its own set of property fields that appear on the job form when that service is selected.
+
+- Field types: text, number, select (dropdown), checkbox (multi-select), textarea
+- Select and checkbox types have comma-separated options defined in the admin
+- Fields have a sort order to control their display sequence
+- Pre-seeded property fields per service:
+
+| Service | Properties |
+|---|---|
+| Residential Pressure Washing | Stories, Approx Sqft, House Material, Surfaces |
+| Commercial Pressure Washing | Approx Sqft, Number of Buildings, Surfaces, Frequency |
+| Irrigation | Service Type, Number of Zones, Water Source, Controller Type |
+| Landscape | Service Type, Lot Size, Frequency |
+| Painting | Interior/Exterior, Approx Sqft, Surfaces, Number of Colors |
+| Epoxy Flooring | Surface Type, Approx Sqft, Surface Condition, Finish Type |
 
 ---
 
@@ -116,15 +151,16 @@ Individual service jobs linked to a customer and optionally a location.
 #### Master Schedule *(admin only)*
 - Shows all jobs grouped by day in agenda/list format
 - Filterable by date range, employee (shows jobs where that person is lead or crew), and status
-- Each day shows time, customer, location/address, service type, full crew list, price, and status
+- Each day shows time, job name, service, customer, location/address, full crew list, price, and status
 - Direct link to edit any job
 
 #### My Schedule *(all employees)*
 - Each employee sees only their own jobs — jobs where they are the lead or a crew member
-- Grouped by day, shows time, service, customer, location, address with a **Google Maps link**, location contact details, full crew list with lead marked ★, and job notes
+- Grouped by day, shows time, job name, service, customer, location, address with a **Google Maps link**, and location contact details
+- **Details button** on each job opens a modal showing all job info including all service-specific property values (sqft, surfaces, etc.)
+- Modal footer includes a call button, directions link, and admin edit link
 - Completed and paid jobs are excluded
 - Filterable by date range
-- Admins see an Edit button on each job; employees see the job details only
 
 ---
 
@@ -157,8 +193,11 @@ Manage who can log in to the system.
 | `users` | Login accounts and roles |
 | `customers` | Residential and commercial customer records |
 | `locations` | Service locations for commercial customers |
+| `services` | Data-driven service catalog |
+| `service_properties` | Field definitions per service |
 | `jobs` | Individual service jobs |
 | `job_crew` | Junction table linking multiple employees to a job |
+| `job_properties` | Stored property values per job |
 | `leads` | Qualified prospects in the sales pipeline |
 | `quote_requests` | Website form submissions |
 | `expenses` | Business expense log |
@@ -177,7 +216,7 @@ In phpMyAdmin: select the database → Import → choose `manage/install.sql` �
 FTP the entire project to `public_html/`. Structure on the server:
 ```
 public_html/
-├── index.html
+├── index.php
 ├── submit.php
 ├── assets/
 └── manage/
@@ -188,6 +227,7 @@ public_html/
     ├── inquiries/
     ├── expenses/
     ├── schedule/
+    ├── services/
     ├── users/
     └── assets/
 ```
