@@ -81,6 +81,13 @@ include __DIR__ . '/../layout.php';
                 <?php if ($inq['email']): ?>
                     <a href="mailto:<?= e($inq['email']) ?>" class="btn btn-outline-primary btn-sm">✉ Email</a>
                 <?php endif; ?>
+                <?php if ($inq['status'] !== 'converted'): ?>
+                    <a href="<?= APP_URL ?>/leads/add.php?inquiry_id=<?= $inq['id'] ?>" class="btn btn-primary btn-sm">
+                        <i class="bi bi-arrow-right-circle"></i> Convert to Lead
+                    </a>
+                <?php else: ?>
+                    <span class="btn btn-sm btn-success disabled">✓ Converted to Lead</span>
+                <?php endif; ?>
                 <a href="<?= APP_URL ?>/customers/add.php" class="btn btn-outline-secondary btn-sm">+ Add as Customer</a>
             </div>
         </div>

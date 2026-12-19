@@ -38,6 +38,11 @@ $user = currentUser();
                     </a>
                 </li>
                 <li class="nav-item">
+                    <a class="nav-link" href="<?= APP_URL ?>/leads/index.php">
+                        <i class="bi bi-funnel"></i> Leads
+                    </a>
+                </li>
+                <li class="nav-item">
                     <a class="nav-link" href="<?= APP_URL ?>/jobs/index.php">
                         <i class="bi bi-clipboard-check"></i> Jobs
                     </a>

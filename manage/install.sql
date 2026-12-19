@@ -52,6 +52,31 @@ CREATE TABLE `jobs` (
   CONSTRAINT `jobs_user` FOREIGN KEY (`assigned_to`) REFERENCES `users` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE `leads` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `inquiry_id` int(11) DEFAULT NULL,
+  `customer_id` int(11) DEFAULT NULL,
+  `name` varchar(150) NOT NULL,
+  `phone` varchar(30) DEFAULT NULL,
+  `email` varchar(150) DEFAULT NULL,
+  `address` varchar(255) DEFAULT NULL,
+  `service` varchar(150) NOT NULL,
+  `property_type` enum('residential','commercial') NOT NULL DEFAULT 'residential',
+  `est_value` decimal(10,2) DEFAULT NULL,
+  `follow_up_date` date DEFAULT NULL,
+  `assigned_to` int(11) DEFAULT NULL,
+  `status` enum('new','contacted','quoted','won','lost') NOT NULL DEFAULT 'new',
+  `notes` text DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `inquiry_id` (`inquiry_id`),
+  KEY `customer_id` (`customer_id`),
+  KEY `assigned_to` (`assigned_to`),
+  CONSTRAINT `leads_inquiry` FOREIGN KEY (`inquiry_id`) REFERENCES `quote_requests` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `leads_customer` FOREIGN KEY (`customer_id`) REFERENCES `customers` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `leads_user` FOREIGN KEY (`assigned_to`) REFERENCES `users` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE `quote_requests` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `service` varchar(150) NOT NULL,
