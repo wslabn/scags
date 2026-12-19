@@ -40,7 +40,7 @@ Landing page after login. Shows:
 - **Revenue This Month** — sum of jobs marked as paid this month
 - **Outstanding Invoices** — sum of all jobs with status "invoiced"
 - **Expenses This Month** — sum of expenses logged in the current month
-- **New Inquiries** — count of unread website form submissions, links to the new inquiries list
+- **New Inquiries** — count of unread website form submissions, links directly to the new inquiries list
 - **Upcoming Jobs** — jobs scheduled in the next 7 days with date, customer, service, price, and status
 - **Recent Expenses** — the 5 most recent expense entries
 
@@ -63,17 +63,16 @@ Created automatically when someone submits the website quote form.
 #### 2. Leads
 A lead is a qualified prospect — someone who has been contacted and is worth pursuing.
 
-- Created manually or by converting an inquiry (name, phone, email, address, and service are pre-filled)
+- Created manually or by converting an inquiry (name, phone, email, address, and service are pre-filled from the inquiry)
 - Fields: name, phone, email, property address, service requested, property type (residential/commercial), estimated job value, follow-up date, assigned employee, status, notes
 - Statuses: **new**, **contacted**, **quoted**, **won**, **lost**
 - Follow-up dates turn **red** when overdue and **yellow** on the day they are due
-- Leads list is sortable by follow-up date
 - Each lead links back to its original inquiry if one exists
 - Quick action buttons: Call, Email, Convert to Customer
 
 #### 3. Convert Lead to Customer
 Clicking "Convert to Customer" opens a modal with two options:
-- **Convert & Create Job** — creates the customer record and immediately opens a pre-filled job form
+- **Convert & Create Job** — creates the customer record and immediately opens a pre-filled job form with customer and service already filled in
 - **Convert Only** — creates the customer record and goes to the customer profile
 
 The lead is automatically marked as **won** and linked to the new customer record.
@@ -81,20 +80,51 @@ The lead is automatically marked as **won** and linked to the new customer recor
 #### 4. Customers
 Full customer records with contact information and complete job history.
 
-- Fields: first name, last name, phone, email, address, city, state, zip, notes
+- **Customer type flag**: residential or commercial — controls which fields and tabs are shown
+- **Residential fields**: first name, last name, phone, email, address, city, state, zip, notes
+- **Commercial fields**: company name, phone, email, billing address, city, state, zip, notes — plus a Locations tab
 - Search by name, phone, email, or city
-- Customer detail page shows all jobs with dates, service, price, assigned employee, and status
+- Customer detail page shows all jobs with date, start time, location (commercial), service, price, and status
 - Add a new job directly from the customer profile
-- Admin-only: delete customer (cascades to their jobs)
+- Admin-only: delete customer (cascades to all their jobs and locations)
 
-#### 5. Jobs
-Individual service jobs linked to a customer.
+#### 5. Locations *(commercial customers only)*
+Commercial customers can have multiple service locations, each tracked separately.
 
-- Fields: customer, assigned employee, service type, scheduled date, price, status, notes
+- Fields: location name, address, city, state, zip, contact name, contact phone, contact email, billing contact flag, notes
+- The **billing contact flag** marks whether a location has its own billing contact or uses the company-level contact — flexible per customer
+- Locations appear in a sidebar on the customer profile and in a full manage view
+- When adding a job for a commercial customer, a location picker loads automatically via AJAX
+- Location contact details appear on the employee schedule view
+
+#### 6. Jobs
+Individual service jobs linked to a customer and optionally a location.
+
+- Fields: customer, location (commercial), service type, scheduled date, **start time**, price, status, lead person, additional crew, notes
 - Service types: House Wash, Driveway/Concrete, Roof Wash, Deck/Fence, Gutter Cleaning, Fleet Wash, Other (free text)
 - Statuses: **scheduled**, **in progress**, **complete**, **invoiced**, **paid**
+- **Lead Person** — the employee responsible for the job
+- **Additional Crew** — checkbox list to assign any number of active employees to a single job; crew is assembled per job based on availability
+- When a job is saved, all assigned crew members receive an **email notification** with the date, time, customer, address, and notes
 - Filter by status or search by customer name or service
 - Admin-only: delete job
+
+---
+
+### Schedule
+
+#### Master Schedule *(admin only)*
+- Shows all jobs grouped by day in agenda/list format
+- Filterable by date range, employee (shows jobs where that person is lead or crew), and status
+- Each day shows time, customer, location/address, service type, full crew list, price, and status
+- Direct link to edit any job
+
+#### My Schedule *(all employees)*
+- Each employee sees only their own jobs — jobs where they are the lead or a crew member
+- Grouped by day, shows time, service, customer, location, address with a **Google Maps link**, location contact details, full crew list with lead marked ★, and job notes
+- Completed and paid jobs are excluded
+- Filterable by date range
+- Admins see an Edit button on each job; employees see the job details only
 
 ---
 
@@ -114,9 +144,24 @@ Track business expenses by category.
 Manage who can log in to the system.
 
 - Fields: full name, email, role (admin/employee), active status, password
-- Password change is optional on edit — leave blank to keep current password
-- Deactivated users cannot log in but their records are preserved
+- Password change is optional on edit — leave blank to keep the current password
+- Deactivated users cannot log in but their records and job history are preserved
 - An admin cannot deactivate their own account
+
+---
+
+## Database Schema
+
+| Table | Purpose |
+|---|---|
+| `users` | Login accounts and roles |
+| `customers` | Residential and commercial customer records |
+| `locations` | Service locations for commercial customers |
+| `jobs` | Individual service jobs |
+| `job_crew` | Junction table linking multiple employees to a job |
+| `leads` | Qualified prospects in the sales pipeline |
+| `quote_requests` | Website form submissions |
+| `expenses` | Business expense log |
 
 ---
 
@@ -136,6 +181,15 @@ public_html/
 ├── submit.php
 ├── assets/
 └── manage/
+    ├── lib/phpmailer/
+    ├── customers/
+    ├── jobs/
+    ├── leads/
+    ├── inquiries/
+    ├── expenses/
+    ├── schedule/
+    ├── users/
+    └── assets/
 ```
 
 ### 4. Configure
@@ -148,6 +202,8 @@ define('APP_URL', 'https://www.scagspressurewashing.com/manage');
 define('SMTP_PASS', 'your_email_password');
 ```
 Namecheap prefixes database and user names with your cPanel username (e.g. `username_dbname`).
+
+The SMTP host, port, from address, and notification address are pre-configured for `scagsexteriorservices.com` in `config.example.php`. Only the password needs to be added.
 
 ### 5. First login
 - URL: `https://www.scagspressurewashing.com/manage`
@@ -164,3 +220,4 @@ Namecheap prefixes database and user names with your cPanel username (e.g. `user
 - Passwords are hashed with `password_hash` (bcrypt)
 - Sessions are regenerated on login
 - Role checks are enforced server-side on every page
+- Employees can only see their own schedule — no access to other employees' jobs
