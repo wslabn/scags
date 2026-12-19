@@ -4,25 +4,26 @@ requireLogin();
 $pageTitle = 'Add Customer';
 
 $errors = [];
-$fields = ['first_name'=>'','last_name'=>'','phone'=>'','email'=>'','address'=>'','city'=>'','state'=>'','zip'=>'','notes'=>''];
+$fields = ['type'=>'residential','first_name'=>'','last_name'=>'','phone'=>'','email'=>'','address'=>'','city'=>'','state'=>'','zip'=>'','notes'=>''];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     foreach ($fields as $k => $_) {
         $fields[$k] = trim($_POST[$k] ?? '');
     }
-    if ($fields['first_name'] === '') $errors[] = 'First name is required.';
-    if ($fields['last_name'] === '')  $errors[] = 'Last name is required.';
+    if ($fields['first_name'] === '') $errors[] = 'First name / company name is required.';
+    if ($fields['last_name'] === '' && $fields['type'] === 'residential') $errors[] = 'Last name is required.';
 
     if (empty($errors)) {
         $db = getDB();
-        $stmt = $db->prepare("INSERT INTO customers (first_name,last_name,phone,email,address,city,state,zip,notes) VALUES (?,?,?,?,?,?,?,?,?)");
+        $stmt = $db->prepare("INSERT INTO customers (type,first_name,last_name,phone,email,address,city,state,zip,notes) VALUES (?,?,?,?,?,?,?,?,?,?)");
         $stmt->execute([
-            $fields['first_name'], $fields['last_name'], $fields['phone'],
-            $fields['email'], $fields['address'], $fields['city'],
-            $fields['state'], $fields['zip'], $fields['notes']
+            $fields['type'], $fields['first_name'], $fields['last_name'],
+            $fields['phone'], $fields['email'], $fields['address'],
+            $fields['city'], $fields['state'], $fields['zip'], $fields['notes']
         ]);
+        $newId = $db->lastInsertId();
         flash('success', 'Customer added successfully.');
-        header('Location: ' . APP_URL . '/customers/index.php');
+        header('Location: ' . APP_URL . '/customers/view.php?id=' . $newId);
         exit;
     }
 }
@@ -43,16 +44,35 @@ include __DIR__ . '/../layout.php';
 
 <div class="card border-0 shadow-sm">
     <div class="card-body">
-        <form method="post" novalidate>
+        <form method="post" novalidate id="customerForm">
             <div class="row g-3">
-                <div class="col-md-6">
-                    <label class="form-label">First Name <span class="text-danger">*</span></label>
-                    <input type="text" name="first_name" class="form-control" value="<?= e($fields['first_name']) ?>" required>
+                <!-- Type toggle -->
+                <div class="col-12">
+                    <label class="form-label">Customer Type</label>
+                    <div class="d-flex gap-3">
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="type" id="typeRes" value="residential"
+                                <?= $fields['type'] === 'residential' ? 'checked' : '' ?>>
+                            <label class="form-check-label" for="typeRes">Residential</label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="type" id="typeCom" value="commercial"
+                                <?= $fields['type'] === 'commercial' ? 'checked' : '' ?>>
+                            <label class="form-check-label" for="typeCom">Commercial</label>
+                        </div>
+                    </div>
                 </div>
-                <div class="col-md-6">
-                    <label class="form-label">Last Name <span class="text-danger">*</span></label>
-                    <input type="text" name="last_name" class="form-control" value="<?= e($fields['last_name']) ?>" required>
+
+                <!-- Residential: first + last name -->
+                <div class="col-md-6" id="firstNameWrap">
+                    <label class="form-label" id="firstNameLabel">First Name <span class="text-danger">*</span></label>
+                    <input type="text" name="first_name" class="form-control" value="<?= e($fields['first_name']) ?>">
                 </div>
+                <div class="col-md-6" id="lastNameWrap">
+                    <label class="form-label">Last Name <span class="text-danger" id="lastNameRequired">*</span></label>
+                    <input type="text" name="last_name" class="form-control" value="<?= e($fields['last_name']) ?>">
+                </div>
+
                 <div class="col-md-6">
                     <label class="form-label">Phone</label>
                     <input type="text" name="phone" class="form-control" value="<?= e($fields['phone']) ?>">
@@ -62,7 +82,7 @@ include __DIR__ . '/../layout.php';
                     <input type="email" name="email" class="form-control" value="<?= e($fields['email']) ?>">
                 </div>
                 <div class="col-12">
-                    <label class="form-label">Address</label>
+                    <label class="form-label" id="addressLabel">Address <span id="addressNote" class="text-muted small"></span></label>
                     <input type="text" name="address" class="form-control" value="<?= e($fields['address']) ?>">
                 </div>
                 <div class="col-md-5">
@@ -89,5 +109,17 @@ include __DIR__ . '/../layout.php';
         </form>
     </div>
 </div>
+
+<script>
+function updateLabels() {
+    var isCom = document.getElementById('typeCom').checked;
+    document.getElementById('firstNameLabel').innerHTML = (isCom ? 'Company Name' : 'First Name') + ' <span class="text-danger">*</span>';
+    document.getElementById('lastNameWrap').style.display  = isCom ? 'none' : '';
+    document.getElementById('lastNameRequired').style.display = isCom ? 'none' : '';
+    document.getElementById('addressNote').textContent = isCom ? '(billing address — locations added separately)' : '';
+}
+document.querySelectorAll('input[name="type"]').forEach(r => r.addEventListener('change', updateLabels));
+updateLabels();
+</script>
 
 <?php include __DIR__ . '/../layout_end.php'; ?>

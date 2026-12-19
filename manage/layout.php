@@ -47,6 +47,17 @@ $user = currentUser();
                         <i class="bi bi-clipboard-check"></i> Jobs
                     </a>
                 </li>
+                <li class="nav-item dropdown">
+                    <a class="nav-link dropdown-toggle" href="#" data-bs-toggle="dropdown">
+                        <i class="bi bi-calendar3"></i> Schedule
+                    </a>
+                    <ul class="dropdown-menu">
+                        <li><a class="dropdown-item" href="<?= APP_URL ?>/schedule/my.php"><i class="bi bi-person-check me-2"></i>My Schedule</a></li>
+                        <?php if (isAdmin()): ?>
+                        <li><a class="dropdown-item" href="<?= APP_URL ?>/schedule/index.php"><i class="bi bi-calendar3 me-2"></i>Master Schedule</a></li>
+                        <?php endif; ?>
+                    </ul>
+                </li>
                 <li class="nav-item">
                     <a class="nav-link" href="<?= APP_URL ?>/expenses/index.php">
                         <i class="bi bi-receipt"></i> Expenses
