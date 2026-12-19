@@ -1,0 +1,60 @@
+/* Scags Pressure Washing - Management System */
+
+body {
+    background-color: #f4f6f9;
+    font-size: 0.925rem;
+}
+
+/* Navbar tweaks */
+.navbar-brand {
+    font-size: 1.1rem;
+    letter-spacing: 0.01em;
+}
+
+/* Stat icon boxes on dashboard */
+.stat-icon {
+    min-width: 56px;
+    min-height: 56px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/* Card shadows */
+.card {
+    border-radius: 0.5rem;
+}
+
+/* Table tweaks */
+.table th {
+    font-weight: 600;
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #6c757d;
+}
+
+/* Badge sizing */
+.badge {
+    font-size: 0.75em;
+    font-weight: 600;
+}
+
+/* Active nav link */
+.navbar-nav .nav-link:hover {
+    background-color: rgba(255,255,255,0.1);
+    border-radius: 0.3rem;
+}
+
+/* Form labels */
+.form-label {
+    font-weight: 500;
+    margin-bottom: 0.3rem;
+}
+
+/* Responsive table on small screens */
+@media (max-width: 576px) {
+    h4 {
+        font-size: 1.1rem;
+    }
+}

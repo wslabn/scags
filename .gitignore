@@ -1,0 +1,10 @@
+# Never commit live credentials
+manage/config.php
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
