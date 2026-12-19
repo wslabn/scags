@@ -79,6 +79,11 @@ $user = currentUser();
                         <i class="bi bi-person-gear"></i> Users
                     </a>
                 </li>
+                <li class="nav-item">
+                    <a class="nav-link" href="<?= APP_URL ?>/services/index.php">
+                        <i class="bi bi-grid"></i> Services
+                    </a>
+                </li>
                 <?php endif; ?>
             </ul>
             <ul class="navbar-nav ms-auto">

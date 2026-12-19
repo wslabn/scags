@@ -1,21 +1,23 @@
 <?php
 require_once __DIR__ . '/../auth.php';
 requireLogin();
+require_once __DIR__ . '/../jobs/properties_helper.php';
 $pageTitle = 'My Schedule';
 
 $db   = getDB();
 $user = currentUser();
 
-// Date range — default to next 30 days
 $from = $_GET['from'] ?? date('Y-m-d');
 $to   = $_GET['to']   ?? date('Y-m-d', strtotime('+30 days'));
 
 $stmt = $db->prepare("
     SELECT j.*, c.first_name, c.last_name, c.type AS ctype, c.address AS c_address, c.city AS c_city,
+           s.name AS service_name, s.icon AS service_icon,
            l.name AS loc_name, l.address AS loc_address, l.city AS loc_city,
            l.contact_name, l.contact_phone
     FROM jobs j
     JOIN customers c ON c.id = j.customer_id
+    LEFT JOIN services s ON s.id = j.service_id
     LEFT JOIN locations l ON l.id = j.location_id
     WHERE j.scheduled_date BETWEEN ? AND ?
     AND (
@@ -28,7 +30,6 @@ $stmt = $db->prepare("
 $stmt->execute([$from, $to, $user['id'], $user['id']]);
 $jobs = $stmt->fetchAll();
 
-// Load crew for each job
 $crewMap = [];
 if ($jobs) {
     $jobIds = array_column($jobs, 'id');
@@ -47,7 +48,6 @@ $statusColors = [
     'invoiced'    => 'primary',
 ];
 
-// Group by date
 $byDate = [];
 foreach ($jobs as $job) {
     $byDate[$job['scheduled_date']][] = $job;
@@ -60,7 +60,6 @@ include __DIR__ . '/../layout.php';
     <h4 class="mb-0">My Schedule</h4>
 </div>
 
-<!-- Date range filter -->
 <div class="card border-0 shadow-sm mb-4">
     <div class="card-body py-2">
         <form method="get" class="d-flex flex-wrap gap-2 align-items-center">
@@ -93,7 +92,9 @@ include __DIR__ . '/../layout.php';
             $address = $job['loc_address']
                 ? $job['loc_address'] . ($job['loc_city'] ? ', ' . $job['loc_city'] : '')
                 : ($job['c_address'] ? $job['c_address'] . ($job['c_city'] ? ', ' . $job['c_city'] : '') : '');
-            $crew = $crewMap[$job['id']] ?? [];
+            $crew      = $crewMap[$job['id']] ?? [];
+            $jobProps  = $job['service_id'] ? getJobPropertyDisplay($db, $job['id'], $job['service_id']) : [];
+            $modalId   = 'jobModal' . $job['id'];
             ?>
             <div class="card border-0 shadow-sm mb-2">
                 <div class="card-body">
@@ -107,8 +108,13 @@ include __DIR__ . '/../layout.php';
                                     <?= e(str_replace('_', ' ', $job['status'])) ?>
                                 </span>
                             </div>
-                            <div class="fw-semibold"><?= e($job['service_type']) ?></div>
-                            <div class="text-muted small"><?= e($customerName) ?><?= $job['loc_name'] ? ' — ' . e($job['loc_name']) : '' ?></div>
+                            <div class="fw-semibold">
+                                <?= e($job['job_name'] ?: ($job['service_name'] ?? '')) ?>
+                            </div>
+                            <div class="text-muted small">
+                                <?= e($job['service_icon'] ?? '') ?> <?= e($job['service_name'] ?? $job['service_type'] ?? '') ?>
+                                · <?= e($customerName) ?><?= $job['loc_name'] ? ' — ' . e($job['loc_name']) : '' ?>
+                            </div>
                             <?php if ($address): ?>
                                 <div class="mt-1">
                                     <a href="https://maps.google.com/?q=<?= urlencode($address) ?>" target="_blank"
@@ -117,25 +123,101 @@ include __DIR__ . '/../layout.php';
                                     </a>
                                 </div>
                             <?php endif; ?>
-                            <?php if ($job['contact_name'] || $job['contact_phone']): ?>
-                                <div class="text-muted small mt-1">
-                                    Contact: <?= e($job['contact_name'] ?? '') ?>
-                                    <?= $job['contact_phone'] ? ' · <a href="tel:' . e($job['contact_phone']) . '">' . e($job['contact_phone']) . '</a>' : '' ?>
-                                </div>
-                            <?php endif; ?>
-                            <?php if ($crew): ?>
-                                <div class="text-muted small mt-1">Crew: <?= e(implode(', ', $crew)) ?></div>
-                            <?php endif; ?>
-                            <?php if ($job['notes']): ?>
-                                <div class="mt-2 p-2 bg-light rounded small"><?= nl2br(e($job['notes'])) ?></div>
+                        </div>
+                        <div class="d-flex gap-1 ms-2">
+                            <button type="button" class="btn btn-sm btn-outline-primary"
+                                data-bs-toggle="modal" data-bs-target="#<?= $modalId ?>">
+                                Details
+                            </button>
+                            <?php if (isAdmin()): ?>
+                            <a href="<?= APP_URL ?>/jobs/edit.php?id=<?= $job['id'] ?>" class="btn btn-sm btn-outline-secondary">Edit</a>
                             <?php endif; ?>
                         </div>
-                        <?php if (isAdmin()): ?>
-                        <a href="<?= APP_URL ?>/jobs/edit.php?id=<?= $job['id'] ?>" class="btn btn-sm btn-outline-secondary ms-2">Edit</a>
-                        <?php endif; ?>
                     </div>
                 </div>
             </div>
+
+            <!-- Job Details Modal -->
+            <div class="modal fade" id="<?= $modalId ?>" tabindex="-1">
+                <div class="modal-dialog modal-lg">
+                    <div class="modal-content">
+                        <div class="modal-header">
+                            <h5 class="modal-title">
+                                <?= e($job['service_icon'] ?? '') ?> <?= e($job['job_name'] ?: ($job['service_name'] ?? 'Job Details')) ?>
+                            </h5>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                        </div>
+                        <div class="modal-body">
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <dl class="mb-0">
+                                        <dt class="text-muted small">Service</dt>
+                                        <dd><?= e($job['service_name'] ?? $job['service_type'] ?? '—') ?></dd>
+                                        <dt class="text-muted small">Customer</dt>
+                                        <dd><?= e($customerName) ?><?= $job['loc_name'] ? ' — ' . e($job['loc_name']) : '' ?></dd>
+                                        <dt class="text-muted small">Date &amp; Time</dt>
+                                        <dd>
+                                            <?= e(date('l, F j, Y', strtotime($job['scheduled_date']))) ?>
+                                            <?= $job['start_time'] ? ' at ' . e(date('g:i A', strtotime($job['start_time']))) : '' ?>
+                                        </dd>
+                                        <?php if ($address): ?>
+                                        <dt class="text-muted small">Address</dt>
+                                        <dd>
+                                            <a href="https://maps.google.com/?q=<?= urlencode($address) ?>" target="_blank">
+                                                <?= e($address) ?>
+                                            </a>
+                                        </dd>
+                                        <?php endif; ?>
+                                        <?php if ($job['contact_name'] || $job['contact_phone']): ?>
+                                        <dt class="text-muted small">Site Contact</dt>
+                                        <dd>
+                                            <?= e($job['contact_name'] ?? '') ?>
+                                            <?= $job['contact_phone'] ? ' · <a href="tel:' . e($job['contact_phone']) . '">' . e($job['contact_phone']) . '</a>' : '' ?>
+                                        </dd>
+                                        <?php endif; ?>
+                                        <?php if ($crew): ?>
+                                        <dt class="text-muted small">Crew</dt>
+                                        <dd><?= e(implode(', ', $crew)) ?></dd>
+                                        <?php endif; ?>
+                                        <?php if ($job['notes']): ?>
+                                        <dt class="text-muted small">Notes</dt>
+                                        <dd><?= nl2br(e($job['notes'])) ?></dd>
+                                        <?php endif; ?>
+                                    </dl>
+                                </div>
+                                <?php if ($jobProps): ?>
+                                <div class="col-md-6">
+                                    <p class="fw-semibold mb-2 small text-muted text-uppercase">Service Details</p>
+                                    <dl class="mb-0">
+                                        <?php foreach ($jobProps as $prop): ?>
+                                            <dt class="text-muted small"><?= e($prop['label']) ?></dt>
+                                            <dd><?= e($prop['value']) ?></dd>
+                                        <?php endforeach; ?>
+                                    </dl>
+                                </div>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+                        <div class="modal-footer">
+                            <?php if ($job['contact_phone']): ?>
+                                <a href="tel:<?= e($job['contact_phone']) ?>" class="btn btn-success btn-sm">
+                                    <i class="bi bi-telephone"></i> <?= e($job['contact_phone']) ?>
+                                </a>
+                            <?php endif; ?>
+                            <?php if ($address): ?>
+                                <a href="https://maps.google.com/?q=<?= urlencode($address) ?>" target="_blank" class="btn btn-outline-secondary btn-sm">
+                                    <i class="bi bi-map"></i> Directions
+                                </a>
+                            <?php endif; ?>
+                            <?php if (isAdmin()): ?>
+                                <a href="<?= APP_URL ?>/jobs/edit.php?id=<?= $job['id'] ?>" class="btn btn-outline-primary btn-sm">Edit Job</a>
+                            <?php endif; ?>
+                            <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
         <?php endforeach; ?>
     </div>
     <?php endforeach; ?>

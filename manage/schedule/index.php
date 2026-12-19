@@ -28,10 +28,12 @@ $whereSQL = 'WHERE ' . implode(' AND ', $where);
 
 $stmt = $db->prepare("
     SELECT j.*, c.first_name, c.last_name, c.type AS ctype,
+           s.name AS service_name, s.icon AS service_icon,
            l.name AS loc_name, l.address AS loc_address, l.city AS loc_city,
            u.name AS lead_name
     FROM jobs j
     JOIN customers c ON c.id = j.customer_id
+    LEFT JOIN services s ON s.id = j.service_id
     LEFT JOIN locations l ON l.id = j.location_id
     LEFT JOIN users u ON u.id = j.assigned_to
     $whereSQL
@@ -159,7 +161,10 @@ include __DIR__ . '/../layout.php';
                                     <?= $job['loc_name'] ? '<div class="fw-semibold small">' . e($job['loc_name']) . '</div>' : '' ?>
                                     <div class="text-muted small"><?= e($address ?: '—') ?></div>
                                 </td>
-                                <td><?= e($job['service_type']) ?></td>
+                                <td>
+                                    <?= e($job['job_name'] ?: ($job['service_name'] ?? $job['service_type'])) ?>
+                                    <div class="text-muted small"><?= e($job['service_icon'] ?? '') ?> <?= e($job['service_name'] ?? '') ?></div>
+                                </td>
                                 <td>
                                     <?php if ($crew): ?>
                                         <div class="small"><?= e(implode(', ', $crew)) ?></div>
