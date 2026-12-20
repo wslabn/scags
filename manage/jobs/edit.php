@@ -72,10 +72,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['delete_job'])) {
     if ($fields['job_name'] === '') $errors[] = 'Job name is required.';
 
     if (empty($errors)) {
-        $db->prepare("UPDATE jobs SET customer_id=?,location_id=?,job_name=?,service_id=?,assigned_to=?,scheduled_date=?,start_time=?,status=?,price=?,notes=? WHERE id=?")
+        $serviceType = '';
+        $sn = $db->prepare("SELECT name FROM services WHERE id = ?");
+        $sn->execute([$fields['service_id']]);
+        $serviceType = (string)$sn->fetchColumn();
+        $db->prepare("UPDATE jobs SET customer_id=?,location_id=?,job_name=?,service_id=?,service_type=?,assigned_to=?,scheduled_date=?,start_time=?,status=?,price=?,notes=? WHERE id=?")
            ->execute([
                $fields['customer_id'], $fields['location_id'],
-               $fields['job_name'], $fields['service_id'],
+               $fields['job_name'], $fields['service_id'], $serviceType,
                $fields['assigned_to'],
                $fields['scheduled_date'] ?: null,
                $fields['start_time'] ?: null,

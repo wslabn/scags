@@ -72,10 +72,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($fields['job_name'] === '') $errors[] = 'Job name is required.';
 
     if (empty($errors)) {
-        $stmt = $db->prepare("INSERT INTO jobs (customer_id,location_id,job_name,service_id,assigned_to,scheduled_date,start_time,status,price,notes) VALUES (?,?,?,?,?,?,?,?,?,?)");
+        // jobs.service_type is NOT NULL; keep it in sync with the selected service name
+        $serviceType = '';
+        foreach ($services as $svc) {
+            if ((int)$svc['id'] === $fields['service_id']) { $serviceType = $svc['name']; break; }
+        }
+        $stmt = $db->prepare("INSERT INTO jobs (customer_id,location_id,job_name,service_id,service_type,assigned_to,scheduled_date,start_time,status,price,notes) VALUES (?,?,?,?,?,?,?,?,?,?,?)");
         $stmt->execute([
             $fields['customer_id'], $fields['location_id'],
-            $fields['job_name'], $fields['service_id'],
+            $fields['job_name'], $fields['service_id'], $serviceType,
             $fields['assigned_to'],
             $fields['scheduled_date'] ?: null,
             $fields['start_time'] ?: null,

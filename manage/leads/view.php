@@ -24,8 +24,16 @@ $statusColors = [
     'lost'      => 'secondary',
 ];
 
+// Delete handler (admin only)
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_lead']) && isAdmin()) {
+    $db->prepare("DELETE FROM leads WHERE id = ?")->execute([$id]);
+    flash('success', 'Lead deleted.');
+    header('Location: ' . APP_URL . '/leads/index.php');
+    exit;
+}
+
 // Update handler
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['convert'])) {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['convert']) && !isset($_POST['delete_lead'])) {
     $db->prepare("
         UPDATE leads SET name=?,phone=?,email=?,address=?,service=?,property_type=?,
         est_value=?,follow_up_date=?,assigned_to=?,notes=?,status=? WHERE id=?
@@ -59,6 +67,13 @@ include __DIR__ . '/../layout.php';
             <button class="btn btn-success btn-sm" data-bs-toggle="modal" data-bs-target="#convertModal">
                 <i class="bi bi-person-check"></i> Convert to Customer
             </button>
+        <?php endif; ?>
+        <?php if (isAdmin()): ?>
+            <form method="post" onsubmit="return confirm('Delete this lead? This cannot be undone.')">
+                <button type="submit" name="delete_lead" value="1" class="btn btn-outline-danger btn-sm">
+                    <i class="bi bi-trash"></i> Delete
+                </button>
+            </form>
         <?php endif; ?>
         <a href="<?= APP_URL ?>/leads/index.php" class="btn btn-outline-secondary btn-sm">← Back</a>
     </div>

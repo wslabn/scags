@@ -8,3 +8,11 @@ Thumbs.db
 .idea/
 *.swp
 *.swo
+
+# Other files that may hold secrets or local data
+.env
+.env.*
+*.log
+*.bak
+*.sql.bak
+manage/config.local.php

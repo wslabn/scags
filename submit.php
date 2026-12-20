@@ -41,10 +41,22 @@ try {
     $db   = getDB();
     $stmt = $db->prepare("INSERT INTO quote_requests (service, name, phone, email, address, message) VALUES (?,?,?,?,?,?)");
     $stmt->execute([$service, $name, $phone, $email, $address, $message]);
-} catch (Exception $e) {
+} catch (\Throwable $e) {
+    error_log('Quote save error: ' . $e->getMessage());
     echo json_encode(['success' => false, 'message' => 'Could not save your request. Please call us directly.']);
     exit;
 }
+
+// Reply to the browser now so a slow or unavailable mail server can't hang the form
+ignore_user_abort(true);
+set_time_limit(60);
+$body = json_encode(['success' => true]);
+header('Content-Length: ' . strlen($body));
+header('Connection: close');
+echo $body;
+while (ob_get_level() > 0) ob_end_flush();
+flush();
+if (function_exists('fastcgi_finish_request')) fastcgi_finish_request();
 
 // Send email notification
 try {
@@ -56,6 +68,7 @@ try {
     $mail->Password   = SMTP_PASS;
     $mail->SMTPSecure = PHPMailer::ENCRYPTION_SMTPS;
     $mail->Port       = SMTP_PORT;
+    $mail->Timeout    = 10;
 
     $mail->setFrom(SMTP_FROM, SMTP_FROM_NAME);
     $mail->addAddress(NOTIFY_EMAIL);
@@ -87,10 +100,8 @@ try {
     $mail->AltBody = "New quote request\n\nService: $service\nName: $name\nPhone: $phone\nEmail: $email\nAddress: $address\n\nMessage:\n$message";
 
     $mail->send();
-} catch (Exception $e) {
+} catch (\Throwable $e) {
     // Email failed but submission was saved — still return success
     // Log the error silently
-    error_log('PHPMailer error: ' . $mail->ErrorInfo);
+    error_log('PHPMailer error: ' . ($mail->ErrorInfo ?: $e->getMessage()));
 }
-
-echo json_encode(['success' => true]);

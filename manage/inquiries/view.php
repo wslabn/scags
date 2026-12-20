@@ -15,6 +15,13 @@ if (!$inq) {
 
 $pageTitle = 'Inquiry: ' . $inq['name'];
 
+// Delete (admin only)
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_inquiry']) && isAdmin()) {
+    $db->prepare("DELETE FROM quote_requests WHERE id = ?")->execute([$id]);
+    flash('success', 'Inquiry deleted.');
+    header('Location: ' . APP_URL . '/inquiries/index.php');
+    exit;
+}
 // Update status
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['status'])) {
     $db->prepare("UPDATE quote_requests SET status=?, notes=? WHERE id=?")
@@ -89,6 +96,13 @@ include __DIR__ . '/../layout.php';
                     <span class="btn btn-sm btn-success disabled">✓ Converted to Lead</span>
                 <?php endif; ?>
                 <a href="<?= APP_URL ?>/customers/add.php" class="btn btn-outline-secondary btn-sm">+ Add as Customer</a>
+                <?php if (isAdmin()): ?>
+                    <form method="post" class="ms-auto" onsubmit="return confirm('Delete this inquiry? This cannot be undone.')">
+                        <button type="submit" name="delete_inquiry" value="1" class="btn btn-outline-danger btn-sm">
+                            <i class="bi bi-trash"></i> Delete
+                        </button>
+                    </form>
+                <?php endif; ?>
             </div>
         </div>
     </div>

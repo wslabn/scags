@@ -53,6 +53,17 @@ foreach ($jobs as $job) {
     $byDate[$job['scheduled_date']][] = $job;
 }
 
+// My lead follow-ups
+$followUps = [];
+$fstmt = $db->prepare("SELECT id, name, phone, service, follow_up_date FROM leads
+    WHERE assigned_to = ? AND status NOT IN ('won','lost') AND follow_up_date BETWEEN ? AND ?
+    ORDER BY name");
+$fstmt->execute([$user['id'], $from, $to]);
+foreach ($fstmt->fetchAll() as $f) $followUps[$f['follow_up_date']][] = $f;
+
+$allDates = array_unique(array_merge(array_keys($byDate), array_keys($followUps)));
+sort($allDates);
+
 include __DIR__ . '/../layout.php';
 ?>
 
@@ -77,12 +88,13 @@ include __DIR__ . '/../layout.php';
     </div>
 </div>
 
-<?php if (empty($byDate)): ?>
+<?php if (empty($allDates)): ?>
     <div class="card border-0 shadow-sm">
-        <p class="text-muted p-4 mb-0">No jobs scheduled for you in this period.</p>
+        <p class="text-muted p-4 mb-0">No jobs or follow-ups for you in this period.</p>
     </div>
 <?php else: ?>
-    <?php foreach ($byDate as $date => $dayJobs): ?>
+    <?php foreach ($allDates as $date): ?>
+    <?php $dayJobs = $byDate[$date] ?? []; ?>
     <div class="mb-4">
         <h6 class="fw-bold mb-2"><?= e(date('l, F j, Y', strtotime($date))) ?></h6>
         <?php foreach ($dayJobs as $job): ?>
@@ -218,6 +230,19 @@ include __DIR__ . '/../layout.php';
                 </div>
             </div>
 
+        <?php endforeach; ?>
+        <?php foreach ($followUps[$date] ?? [] as $f): ?>
+            <div class="card border-0 shadow-sm mb-2 border-start border-warning border-3">
+                <div class="card-body py-2 d-flex justify-content-between align-items-center">
+                    <div>
+                        <i class="bi bi-telephone-outbound text-warning me-1"></i>
+                        <strong>Follow up: <?= e($f['name']) ?></strong>
+                        <span class="text-muted small">· <?= e($f['service']) ?></span>
+                        <?php if ($f['phone']): ?> · <a href="tel:<?= e($f['phone']) ?>" class="small"><?= e($f['phone']) ?></a><?php endif; ?>
+                    </div>
+                    <a href="<?= APP_URL ?>/leads/view.php?id=<?= $f['id'] ?>" class="btn btn-sm btn-outline-secondary">View Lead</a>
+                </div>
+            </div>
         <?php endforeach; ?>
     </div>
     <?php endforeach; ?>

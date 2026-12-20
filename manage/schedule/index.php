@@ -64,11 +64,27 @@ $statusColors = [
     'paid'        => 'success',
 ];
 
+// Lead follow-ups in the same date range (hidden when filtering by job status)
+$followUps = [];
+if (!$statusF) {
+    $fw = ["l.follow_up_date BETWEEN ? AND ?", "l.status NOT IN ('won','lost')"];
+    $fp = [$from, $to];
+    if ($userId) { $fw[] = 'l.assigned_to = ?'; $fp[] = $userId; }
+    $fstmt = $db->prepare("SELECT l.id, l.name, l.phone, l.service, l.follow_up_date, u.name AS assigned_name
+        FROM leads l LEFT JOIN users u ON u.id = l.assigned_to
+        WHERE " . implode(' AND ', $fw) . " ORDER BY l.name");
+    $fstmt->execute($fp);
+    foreach ($fstmt->fetchAll() as $f) $followUps[$f['follow_up_date']][] = $f;
+}
+
 // Group jobs by date
 $byDate = [];
 foreach ($jobs as $job) {
     $byDate[$job['scheduled_date']][] = $job;
 }
+
+$allDates = array_unique(array_merge(array_keys($byDate), array_keys($followUps)));
+sort($allDates);
 
 include __DIR__ . '/../layout.php';
 ?>
@@ -110,17 +126,20 @@ include __DIR__ . '/../layout.php';
     </div>
 </div>
 
-<?php if (empty($byDate)): ?>
+<?php if (empty($allDates)): ?>
     <div class="card border-0 shadow-sm">
-        <p class="text-muted p-4 mb-0">No jobs scheduled for this period.</p>
+        <p class="text-muted p-4 mb-0">No jobs or follow-ups scheduled for this period.</p>
     </div>
 <?php else: ?>
-    <?php foreach ($byDate as $date => $dayJobs): ?>
+    <?php foreach ($allDates as $date): ?>
+    <?php $dayJobs = $byDate[$date] ?? []; $dayFollowUps = $followUps[$date] ?? []; ?>
     <div class="mb-4">
         <div class="d-flex align-items-center gap-2 mb-2">
             <h6 class="mb-0 fw-bold"><?= e(date('l, F j, Y', strtotime($date))) ?></h6>
-            <span class="badge bg-secondary"><?= count($dayJobs) ?> job<?= count($dayJobs) > 1 ? 's' : '' ?></span>
+            <?php if ($dayJobs): ?><span class="badge bg-secondary"><?= count($dayJobs) ?> job<?= count($dayJobs) > 1 ? 's' : '' ?></span><?php endif; ?>
+            <?php if ($dayFollowUps): ?><span class="badge bg-warning text-dark"><?= count($dayFollowUps) ?> follow-up<?= count($dayFollowUps) > 1 ? 's' : '' ?></span><?php endif; ?>
         </div>
+        <?php if ($dayJobs): ?>
         <div class="card border-0 shadow-sm">
             <div class="card-body p-0">
                 <div class="table-responsive">
@@ -188,6 +207,20 @@ include __DIR__ . '/../layout.php';
                 </div>
             </div>
         </div>
+        <?php endif; ?>
+        <?php foreach ($dayFollowUps as $f): ?>
+        <div class="card border-0 shadow-sm mt-2 border-start border-warning border-3">
+            <div class="card-body py-2 d-flex justify-content-between align-items-center">
+                <div>
+                    <i class="bi bi-telephone-outbound text-warning me-1"></i>
+                    <strong>Follow up: <?= e($f['name']) ?></strong>
+                    <span class="text-muted small">· <?= e($f['service']) ?><?= $f['assigned_name'] ? ' · ' . e($f['assigned_name']) : '' ?></span>
+                    <?php if ($f['phone']): ?> · <a href="tel:<?= e($f['phone']) ?>" class="small"><?= e($f['phone']) ?></a><?php endif; ?>
+                </div>
+                <a href="<?= APP_URL ?>/leads/view.php?id=<?= $f['id'] ?>" class="btn btn-sm btn-outline-secondary">View Lead</a>
+            </div>
+        </div>
+        <?php endforeach; ?>
     </div>
     <?php endforeach; ?>
 <?php endif; ?>

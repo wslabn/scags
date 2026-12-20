@@ -3,6 +3,7 @@
 
 SET SQL_MODE = "NO_AUTO_VALUE_ON_ZERO";
 SET time_zone = "+00:00";
+SET FOREIGN_KEY_CHECKS = 0;
 
 --
 -- Database tables
@@ -221,3 +222,5 @@ INSERT INTO `service_properties` (`service_id`, `field_name`, `field_label`, `fi
 (6, 'sqft',             'Approx Sqft',          'number',   NULL,                                                               2),
 (6, 'condition',        'Surface Condition',    'select',   'New Concrete,Existing Coating,Bare Concrete',                      3),
 (6, 'finish',           'Finish Type',          'select',   'Solid,Flake,Metallic',                                             4);
+
+SET FOREIGN_KEY_CHECKS = 1;

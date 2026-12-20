@@ -31,6 +31,20 @@ $stmt = $db->prepare("SELECT COUNT(*) FROM quote_requests WHERE status = 'new'")
 $stmt->execute();
 $newInquiries = $stmt->fetchColumn();
 
+// Open leads and follow-ups
+$openLeads = $db->query("SELECT COUNT(*) FROM leads WHERE status NOT IN ('won','lost')")->fetchColumn();
+$followUpsDue = $db->query("SELECT COUNT(*) FROM leads WHERE status NOT IN ('won','lost') AND follow_up_date IS NOT NULL AND follow_up_date <= CURDATE()")->fetchColumn();
+$followUps = $db->query("
+    SELECT l.id, l.name, l.phone, l.service, l.status, l.follow_up_date, u.name AS assigned_name
+    FROM leads l
+    LEFT JOIN users u ON u.id = l.assigned_to
+    WHERE l.status NOT IN ('won','lost')
+    AND l.follow_up_date IS NOT NULL
+    AND l.follow_up_date <= DATE_ADD(CURDATE(), INTERVAL 7 DAY)
+    ORDER BY l.follow_up_date ASC
+    LIMIT 10
+")->fetchAll();
+
 // Scheduled jobs upcoming (next 7 days)
 $stmt = $db->prepare("
     SELECT j.id, j.scheduled_date, j.service_type, j.status, j.price,
@@ -63,7 +77,7 @@ $statusColors = [
 
 <!-- Stat cards -->
 <div class="row g-3 mb-4">
-    <div class="col-sm-6 col-xl-3">
+    <div class="col-sm-6 col-xl-4">
         <div class="card border-0 shadow-sm h-100">
             <div class="card-body d-flex align-items-center gap-3">
                 <div class="stat-icon bg-primary-subtle text-primary rounded-3 p-3 fs-3">
@@ -76,7 +90,7 @@ $statusColors = [
             </div>
         </div>
     </div>
-    <div class="col-sm-6 col-xl-3">
+    <div class="col-sm-6 col-xl-4">
         <div class="card border-0 shadow-sm h-100">
             <div class="card-body d-flex align-items-center gap-3">
                 <div class="stat-icon bg-success-subtle text-success rounded-3 p-3 fs-3">
@@ -89,7 +103,7 @@ $statusColors = [
             </div>
         </div>
     </div>
-    <div class="col-sm-6 col-xl-3">
+    <div class="col-sm-6 col-xl-4">
         <div class="card border-0 shadow-sm h-100">
             <div class="card-body d-flex align-items-center gap-3">
                 <div class="stat-icon bg-warning-subtle text-warning rounded-3 p-3 fs-3">
@@ -102,7 +116,7 @@ $statusColors = [
             </div>
         </div>
     </div>
-    <div class="col-sm-6 col-xl-3">
+    <div class="col-sm-6 col-xl-4">
         <div class="card border-0 shadow-sm h-100">
             <div class="card-body d-flex align-items-center gap-3">
                 <div class="stat-icon bg-danger-subtle text-danger rounded-3 p-3 fs-3">
@@ -115,7 +129,7 @@ $statusColors = [
             </div>
         </div>
     </div>
-    <div class="col-sm-6 col-xl-3">
+    <div class="col-sm-6 col-xl-4">
         <div class="card border-0 shadow-sm h-100">
             <a href="<?= APP_URL ?>/inquiries/index.php?status=new" class="text-decoration-none text-dark">
             <div class="card-body d-flex align-items-center gap-3">
@@ -125,6 +139,36 @@ $statusColors = [
                 <div>
                     <div class="fs-2 fw-bold"><?= (int)$newInquiries ?></div>
                     <div class="text-muted small">New Inquiries</div>
+                </div>
+            </div>
+            </a>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-4">
+        <div class="card border-0 shadow-sm h-100">
+            <a href="<?= APP_URL ?>/leads/index.php" class="text-decoration-none text-dark">
+            <div class="card-body d-flex align-items-center gap-3">
+                <div class="stat-icon bg-primary-subtle text-primary rounded-3 p-3 fs-3">
+                    <i class="bi bi-person-lines-fill"></i>
+                </div>
+                <div>
+                    <div class="fs-2 fw-bold"><?= (int)$openLeads ?></div>
+                    <div class="text-muted small">Open Leads</div>
+                </div>
+            </div>
+            </a>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-4">
+        <div class="card border-0 shadow-sm h-100">
+            <a href="<?= APP_URL ?>/leads/index.php" class="text-decoration-none text-dark">
+            <div class="card-body d-flex align-items-center gap-3">
+                <div class="stat-icon bg-danger-subtle text-danger rounded-3 p-3 fs-3">
+                    <i class="bi bi-bell"></i>
+                </div>
+                <div>
+                    <div class="fs-2 fw-bold"><?= (int)$followUpsDue ?></div>
+                    <div class="text-muted small">Follow-ups Due</div>
                 </div>
             </div>
             </a>
@@ -217,6 +261,51 @@ $statusColors = [
             </div>
             <div class="card-footer bg-white">
                 <a href="<?= APP_URL ?>/expenses/index.php" class="text-decoration-none small">View all expenses →</a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Lead follow-ups -->
+<div class="row g-4 mt-1">
+    <div class="col-12">
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                <strong>Lead Follow-ups (Overdue &amp; Next 7 Days)</strong>
+                <a href="<?= APP_URL ?>/leads/add.php" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i> Add Lead</a>
+            </div>
+            <div class="card-body p-0">
+                <?php if (empty($followUps)): ?>
+                    <p class="text-muted p-3 mb-0">No follow-ups due.</p>
+                <?php else: ?>
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0 align-middle">
+                        <thead class="table-light">
+                            <tr><th>Follow-up</th><th>Lead</th><th>Service</th><th>Phone</th><th>Assigned</th><th></th></tr>
+                        </thead>
+                        <tbody>
+                        <?php foreach ($followUps as $f): ?>
+                            <?php
+                            $cls = '';
+                            if ($f['follow_up_date'] < date('Y-m-d')) $cls = 'text-danger fw-bold';
+                            elseif ($f['follow_up_date'] === date('Y-m-d')) $cls = 'text-warning fw-bold';
+                            ?>
+                            <tr>
+                                <td class="<?= $cls ?>"><?= e(date('M j', strtotime($f['follow_up_date']))) ?></td>
+                                <td class="fw-semibold"><?= e($f['name']) ?></td>
+                                <td><?= e($f['service']) ?></td>
+                                <td><?= $f['phone'] ? '<a href="tel:' . e($f['phone']) . '">' . e($f['phone']) . '</a>' : '–' ?></td>
+                                <td><?= e($f['assigned_name'] ?? '–') ?></td>
+                                <td><a href="<?= APP_URL ?>/leads/view.php?id=<?= $f['id'] ?>" class="btn btn-sm btn-outline-secondary">View</a></td>
+                            </tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+                <?php endif; ?>
+            </div>
+            <div class="card-footer bg-white">
+                <a href="<?= APP_URL ?>/leads/index.php" class="text-decoration-none small">View all leads →</a>
             </div>
         </div>
     </div>
