@@ -25,6 +25,8 @@ Internal CRM and business management system for [scagspressurewashing.com](https
 - On failure: shows an inline error message
 - Server-side: saves the submission to the database and sends an HTML email notification to `sky@scagsexteriorservices.com` via SMTP
 - If the email send fails, the submission is still saved to the database
+- The success response is sent to the browser before the email is attempted, so a slow or unreachable mail server never leaves the form stuck on "Sending"
+- SMTP connections time out after 10 seconds; failures are written to the PHP error log
 
 ---
 
@@ -33,7 +35,8 @@ Internal CRM and business management system for [scagspressurewashing.com](https
 ### Authentication
 - Email and password login with PHP sessions
 - Two roles: **admin** and **employee**
-- Admins can manage users, services, and all records; employees cannot
+- Admins only: manage users and services, and delete records (customers, locations, jobs, expenses, inquiries, leads)
+- Employees can view, add, and edit customers, locations, inquiries, leads, jobs, and expenses, and can open the Master Schedule by URL (its menu link is shown to admins only)
 - Inactive accounts cannot log in
 - An admin cannot deactivate their own account
 
@@ -46,8 +49,11 @@ Landing page after login. Shows:
 - **Outstanding Invoices** — sum of all jobs with status "invoiced"
 - **Expenses This Month** — sum of expenses logged in the current month
 - **New Inquiries** — count of unread website form submissions, links directly to the new inquiries list
+- **Open Leads** — count of leads not yet won or lost, links to the leads list
+- **Follow-ups Due** — count of open leads with a follow-up date of today or earlier
 - **Upcoming Jobs** — jobs scheduled in the next 7 days with date, customer, service, price, and status
 - **Recent Expenses** — the 5 most recent expense entries
+- **Lead Follow-ups** — overdue follow-ups and those due in the next 7 days, with lead name, service, phone, and assigned employee (overdue in red, due today in yellow)
 
 ---
 
@@ -64,6 +70,7 @@ Created automatically when someone submits the website quote form.
 - Internal notes field for tracking follow-up activity
 - Quick action buttons: Call, Email, Convert to Lead
 - Once converted, the button is replaced with a "Converted" indicator
+- Admin-only: delete inquiry (for spam or duplicate submissions). Any lead created from it is kept, with its inquiry link cleared
 
 #### 2. Leads
 A lead is a qualified prospect — someone who has been contacted and is worth pursuing.
@@ -74,6 +81,8 @@ A lead is a qualified prospect — someone who has been contacted and is worth p
 - Follow-up dates turn **red** when overdue and **yellow** on the day they are due
 - Each lead links back to its original inquiry if one exists
 - Quick action buttons: Call, Email, Convert to Customer
+- Follow-up dates appear on the dashboard, the Master Schedule, and the assigned employee's My Schedule
+- Admin-only: delete lead. The original inquiry and any customer created from the lead are kept
 
 #### 3. Convert Lead to Customer
 Clicking "Convert to Customer" opens a modal with two options:
@@ -148,18 +157,21 @@ Each service has its own set of property fields that appear on the job form when
 
 ### Schedule
 
-#### Master Schedule *(admin only)*
+#### Master Schedule
+- The menu link is shown to admins only, but the page is not restricted: any logged-in user can open `schedule/index.php` directly
 - Shows all jobs grouped by day in agenda/list format
 - Filterable by date range, employee (shows jobs where that person is lead or crew), and status
 - Each day shows time, job name, service, customer, location/address, full crew list, price, and status
 - Direct link to edit any job
+- Lead follow-ups (open leads only) appear on their date alongside jobs; the employee filter matches the lead's assigned employee, and follow-ups are hidden when filtering by job status
 
 #### My Schedule *(all employees)*
 - Each employee sees only their own jobs — jobs where they are the lead or a crew member
 - Grouped by day, shows time, job name, service, customer, location, address with a **Google Maps link**, and location contact details
 - **Details button** on each job opens a modal showing all job info including all service-specific property values (sqft, surfaces, etc.)
 - Modal footer includes a call button, directions link, and admin edit link
-- Completed and paid jobs are excluded
+- Lead follow-ups assigned to the employee appear on their date alongside jobs
+- Paid jobs are excluded
 - Filterable by date range
 
 ---
@@ -212,6 +224,10 @@ In Namecheap cPanel → MySQL Databases: create a database, a user, and grant th
 ### 2. Import the schema
 In phpMyAdmin: select the database → Import → choose `manage/install.sql` → Go.
 
+Or from the command line: `mysql -u USER -p DBNAME < manage/install.sql`
+
+The script disables foreign key checks while it runs so tables can be created in any order. If an import fails partway, drop and recreate the database before importing again, otherwise you will get "table already exists" errors.
+
 ### 3. Upload files
 FTP the entire project to `public_html/`. Structure on the server:
 ```
@@ -254,10 +270,11 @@ The SMTP host, port, from address, and notification address are pre-configured f
 ---
 
 ## Security Notes
-- `config.php` is excluded from git via `.gitignore` — never commit live credentials
+- `config.php` is excluded from git via `.gitignore` — never commit live credentials (`.env`, `*.log`, and `*.bak` files are also ignored)
+- The default admin password in `install.sql` is public in this repo; change it on every install
 - All database queries use PDO prepared statements
 - All output is escaped with `htmlspecialchars`
 - Passwords are hashed with `password_hash` (bcrypt)
 - Sessions are regenerated on login
-- Role checks are enforced server-side on every page
-- Employees can only see their own schedule — no access to other employees' jobs
+- Every management page requires login; admin-only pages and delete actions are checked server-side
+- Employees can see all jobs and the full schedule; My Schedule is a filtered view of their own jobs, not an access restriction
