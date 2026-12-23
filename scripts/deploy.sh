@@ -16,7 +16,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-ENV_FILE="scripts/deploy.env"
+ENV_FILE="${DEPLOY_ENV_FILE:-scripts/deploy.env}"   # DEPLOY_ENV_FILE lets tests use another file
 LAST_FILE="scripts/.last_deployed"
 
 [ -f "$ENV_FILE" ] || { echo "Missing $ENV_FILE. Copy scripts/deploy.env.example to scripts/deploy.env and fill it in."; exit 1; }
