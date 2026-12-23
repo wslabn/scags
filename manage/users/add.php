@@ -4,15 +4,17 @@ requireAdmin();
 $pageTitle = 'Add User';
 
 $errors = [];
-$fields = ['name'=>'','email'=>'','role'=>'employee','password'=>'','password2'=>''];
+$fields = ['name'=>'','email'=>'','role'=>'employee','payroll_id'=>'','password'=>'','password2'=>''];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $fields['name']      = trim($_POST['name'] ?? '');
     $fields['email']     = trim($_POST['email'] ?? '');
     $fields['role']      = $_POST['role'] ?? 'employee';
+    $fields['payroll_id'] = trim($_POST['payroll_id'] ?? '');
     $fields['password']  = $_POST['password'] ?? '';
     $fields['password2'] = $_POST['password2'] ?? '';
 
+    if (strlen($fields['payroll_id']) > 50) $errors[] = 'Payroll ID can be at most 50 characters.';
     if ($fields['name'] === '')    $errors[] = 'Name is required.';
     if ($fields['email'] === '')   $errors[] = 'Email is required.';
     if ($fields['password'] === '') $errors[] = 'Password is required.';
@@ -31,8 +33,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (empty($errors)) {
         $db   = getDB();
         $hash = password_hash($fields['password'], PASSWORD_DEFAULT);
-        $stmt = $db->prepare("INSERT INTO users (name, email, password, role) VALUES (?,?,?,?)");
-        $stmt->execute([$fields['name'], $fields['email'], $hash, $fields['role']]);
+        $stmt = $db->prepare("INSERT INTO users (name, email, password, role, payroll_id) VALUES (?,?,?,?,?)");
+        $stmt->execute([$fields['name'], $fields['email'], $hash, $fields['role'], $fields['payroll_id'] !== '' ? $fields['payroll_id'] : null]);
         flash('success', 'User created successfully.');
         header('Location: ' . APP_URL . '/users/index.php');
         exit;
@@ -79,6 +81,10 @@ include __DIR__ . '/../layout.php';
                 <div class="col-md-6">
                     <label class="form-label">Confirm Password <span class="text-danger">*</span></label>
                     <input type="password" name="password2" class="form-control" required>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">Payroll ID <span class="text-muted small">(optional, matches your payroll system)</span></label>
+                    <input type="text" name="payroll_id" class="form-control" maxlength="50" value="<?= e($fields['payroll_id'] ?? '') ?>">
                 </div>
                 <div class="col-12">
                     <button type="submit" class="btn btn-primary">Create User</button>

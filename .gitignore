@@ -16,3 +16,6 @@ Thumbs.db
 *.bak
 *.sql.bak
 manage/config.local.php
+
+# Customer photos: never commit these
+manage/uploads/

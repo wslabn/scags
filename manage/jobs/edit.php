@@ -2,6 +2,9 @@
 require_once __DIR__ . '/../auth.php';
 requireLogin();
 require_once __DIR__ . '/properties_helper.php';
+require_once __DIR__ . '/../lib/locations.php';
+require_once __DIR__ . '/../lib/invoices.php';
+require_once __DIR__ . '/../lib/siteentries.php';
 require_once __DIR__ . '/crew_notifications.php';
 
 use PHPMailer\PHPMailer\PHPMailer;
@@ -46,12 +49,23 @@ $errors = [];
 $fields = $job;
 $fields['crew'] = $currentCrew;
 
+// A job on an invoice keeps its customer, price and status until the invoice is voided
+$onInvoice = jobInvoice($db, $id);
+
+// Notes and photos recorded about this job (they stay with the location if the job is deleted)
+try { $jobEntries = siteEntries($db, null, (int)$job['customer_id'], null, $id); } catch (\Throwable $e) { $jobEntries = []; }
+
 // Delete handler
 if (isset($_POST['delete_job']) && isAdmin()) {
-    $db->prepare("DELETE FROM jobs WHERE id = ?")->execute([$id]);
-    flash('success', 'Job deleted.');
-    header('Location: ' . APP_URL . '/jobs/index.php');
-    exit;
+    if ($onInvoice) {
+        $errors[] = 'This job is on invoice ' . $onInvoice['invoice_number'] . ' and cannot be deleted. '
+                  . ($onInvoice['status'] === 'draft' ? 'Remove it from the draft first.' : 'Void the invoice first.');
+    } else {
+        $db->prepare("DELETE FROM jobs WHERE id = ?")->execute([$id]);
+        flash('success', 'Job deleted.');
+        header('Location: ' . APP_URL . '/jobs/index.php');
+        exit;
+    }
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['delete_job'])) {
@@ -66,10 +80,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['delete_job'])) {
     $fields['status']         = $_POST['status'] ?? 'scheduled';
     $fields['price']          = $_POST['price'] !== '' ? (float)$_POST['price'] : null;
     $fields['notes']          = trim($_POST['notes'] ?? '');
+    if ($onInvoice) {   // locked fields are not submitted; keep the saved values
+        $fields['customer_id'] = (int)$job['customer_id'];
+        $fields['status']      = $job['status'];
+        $fields['price']       = $job['price'];
+    }
 
     if (!$fields['customer_id'])    $errors[] = 'Please select a customer.';
     if (!$fields['service_id'])     $errors[] = 'Please select a service.';
     if ($fields['job_name'] === '') $errors[] = 'Job name is required.';
+    if ($locErr = jobLocationError($db, $fields['customer_id'], $fields['location_id'])) $errors[] = $locErr;
 
     if (empty($errors)) {
         $serviceType = '';
@@ -109,6 +129,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['delete_job'])) {
         }
 
         flash('success', 'Job updated successfully.');
+        // Just marked complete: ask an admin whether to invoice it now
+        if ($job['status'] !== 'complete' && $fields['status'] === 'complete' && isAdmin() && !$onInvoice) {
+            header('Location: ' . APP_URL . '/invoices/after_complete.php?job_id=' . $id);
+            exit;
+        }
         header('Location: ' . APP_URL . '/jobs/index.php');
         exit;
     }
@@ -136,6 +161,36 @@ include __DIR__ . '/../layout.php';
     </div>
 <?php endif; ?>
 
+<?php if ($onInvoice): ?>
+    <div class="alert alert-info">
+        <i class="bi bi-file-earmark-text"></i>
+        This job is on invoice
+        <?php if (isAdmin()): ?><a href="<?= APP_URL ?>/invoices/view.php?id=<?= (int)$onInvoice['id'] ?>"><strong><?= e($onInvoice['invoice_number']) ?></strong></a><?php else: ?><strong><?= e($onInvoice['invoice_number']) ?></strong><?php endif; ?>
+        (<?= e(strtolower(invoiceStatusBadge($onInvoice)[0])) ?>). Its customer, price and status are locked<?= $onInvoice['status'] === 'draft' ? '. Remove the job from the draft to change them.' : ' and change with the invoice.' ?>
+    </div>
+<?php endif; ?>
+
+<div class="card border-0 shadow-sm mb-3">
+    <div class="card-header bg-white d-flex justify-content-between align-items-center">
+        <strong><i class="bi bi-camera"></i> Notes &amp; photos for this job <span class="text-muted fw-normal">(<?= count($jobEntries) ?>)</span></strong>
+        <a href="<?= e(siteLogUrlForJob($job)) ?>" class="btn btn-sm btn-outline-primary"><i class="bi bi-plus-lg"></i> Add note or photo</a>
+    </div>
+    <?php if ($jobEntries): ?>
+    <ul class="list-group list-group-flush">
+        <?php foreach ($jobEntries as $je): ?>
+        <li class="list-group-item">
+            <span class="badge bg-<?= $je['category'] === 'damage' ? 'danger' : 'secondary' ?>"><?= e(SITE_CATEGORIES[$je['category']] ?? $je['category']) ?></span>
+            <span class="text-muted small"><?= e(date('M j, g:i A', strtotime($je['created_at']))) ?> · <?= e($je['author'] ?? '') ?></span>
+            <?php if ($je['note']): ?><div class="small"><?= nl2br(e(mb_strimwidth($je['note'], 0, 220, '…'))) ?></div><?php endif; ?>
+            <?php foreach ($je['photos'] as $ph): ?>
+                <a href="<?= e(sitePhotoUrl((int)$ph['id'])) ?>" target="_blank"><img src="<?= e(sitePhotoUrl((int)$ph['id'], true)) ?>" loading="lazy" alt="" style="width:64px;height:64px;object-fit:cover;border-radius:6px;border:1px solid #dee2e6"></a>
+            <?php endforeach; ?>
+        </li>
+        <?php endforeach; ?>
+    </ul>
+    <?php endif; ?>
+</div>
+
 <div class="card border-0 shadow-sm">
     <div class="card-body">
         <form method="post" novalidate>
@@ -144,7 +199,7 @@ include __DIR__ . '/../layout.php';
                 <!-- Customer -->
                 <div class="col-md-6">
                     <label class="form-label">Customer <span class="text-danger">*</span></label>
-                    <select name="customer_id" class="form-select" id="customerSelect" required>
+                    <select name="customer_id" class="form-select" id="customerSelect" required <?= $onInvoice ? 'disabled' : '' ?>>
                         <option value="">— Select Customer —</option>
                         <?php foreach ($customers as $c): ?>
                             <option value="<?= $c['id'] ?>" data-type="<?= $c['type'] ?>"
@@ -175,7 +230,7 @@ include __DIR__ . '/../layout.php';
                         <option value="">— Select Service —</option>
                         <?php foreach ($services as $svc): ?>
                             <option value="<?= $svc['id'] ?>" <?= (int)$fields['service_id'] === $svc['id'] ? 'selected' : '' ?>>
-                                <?= e($svc['icon'] ?? '') ?> <?= e($svc['name']) ?>
+                                <?= e($svc['name']) ?>
                             </option>
                         <?php endforeach; ?>
                     </select>
@@ -200,14 +255,14 @@ include __DIR__ . '/../layout.php';
                 </div>
                 <div class="col-md-4">
                     <label class="form-label">Price ($)</label>
-                    <input type="number" name="price" class="form-control" step="0.01" min="0"
+                    <input type="number" name="price" class="form-control" step="0.01" min="0" <?= $onInvoice ? 'readonly' : '' ?>
                            value="<?= $fields['price'] !== null ? e($fields['price']) : '' ?>">
                 </div>
 
                 <!-- Status -->
                 <div class="col-md-4">
                     <label class="form-label">Status</label>
-                    <select name="status" class="form-select">
+                    <select name="status" class="form-select" <?= $onInvoice ? 'disabled' : '' ?>>
                         <?php foreach (['scheduled','in_progress','complete','invoiced','paid'] as $s): ?>
                             <option value="<?= $s ?>" <?= $fields['status'] === $s ? 'selected' : '' ?>>
                                 <?= ucwords(str_replace('_', ' ', $s)) ?>
@@ -282,12 +337,11 @@ include __DIR__ . '/../layout.php';
 <script>
 document.getElementById('customerSelect').addEventListener('change', function() {
     var customerId = this.value;
-    var selectedType = this.options[this.selectedIndex].dataset.type;
     var wrap = document.getElementById('locationWrap');
     var sel  = document.getElementById('locationSelect');
     sel.innerHTML = '<option value="">— Select Location —</option>';
     wrap.style.display = 'none';
-    if (customerId && selectedType === 'commercial') {
+    if (customerId) {
         fetch('<?= APP_URL ?>/jobs/get_locations.php?customer_id=' + customerId)
             .then(r => r.json())
             .then(function(locs) {

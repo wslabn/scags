@@ -82,6 +82,9 @@ include __DIR__ . '/../layout.php';
                             <span class="badge bg-<?= $statusColors[$inq['status']] ?? 'secondary' ?>">
                                 <?= e(ucfirst($inq['status'])) ?>
                             </span>
+                            <?php if (($inq['email_status'] ?? '') === 'failed'): ?>
+                                <span class="badge bg-danger-subtle text-danger ms-1" title="The office notification email did not send">email failed</span>
+                            <?php endif; ?>
                         </td>
                         <td>
                             <a href="<?= APP_URL ?>/inquiries/view.php?id=<?= $inq['id'] ?>" class="btn btn-sm btn-outline-secondary">View</a>

@@ -4,7 +4,7 @@ requireAdmin();
 
 $db = getDB();
 $id = (int)($_GET['id'] ?? 0);
-$stmt = $db->prepare("SELECT id, name, email, role, active FROM users WHERE id = ?");
+$stmt = $db->prepare("SELECT id, name, email, role, active, payroll_id FROM users WHERE id = ?");
 $stmt->execute([$id]);
 $userRow = $stmt->fetch();
 
@@ -24,11 +24,13 @@ $currentUserId = currentUser()['id'];
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $fields['name']      = trim($_POST['name'] ?? '');
     $fields['email']     = trim($_POST['email'] ?? '');
+    $fields['payroll_id'] = trim($_POST['payroll_id'] ?? '');
     $fields['role']      = $_POST['role'] ?? 'employee';
     $fields['active']    = isset($_POST['active']) ? 1 : 0;
     $fields['password']  = $_POST['password'] ?? '';
     $fields['password2'] = $_POST['password2'] ?? '';
 
+    if (strlen($fields['payroll_id']) > 50) $errors[] = 'Payroll ID can be at most 50 characters.';
     if ($fields['name'] === '')  $errors[] = 'Name is required.';
     if ($fields['email'] === '') $errors[] = 'Email is required.';
 
@@ -46,11 +48,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (empty($errors)) {
         if ($fields['password'] !== '') {
             $hash = password_hash($fields['password'], PASSWORD_DEFAULT);
-            $db->prepare("UPDATE users SET name=?,email=?,role=?,active=?,password=? WHERE id=?")
-               ->execute([$fields['name'], $fields['email'], $fields['role'], $fields['active'], $hash, $id]);
+            $db->prepare("UPDATE users SET name=?,email=?,role=?,active=?,payroll_id=?,password=? WHERE id=?")
+               ->execute([$fields['name'], $fields['email'], $fields['role'], $fields['active'], $fields['payroll_id'] !== '' ? $fields['payroll_id'] : null, $hash, $id]);
         } else {
-            $db->prepare("UPDATE users SET name=?,email=?,role=?,active=? WHERE id=?")
-               ->execute([$fields['name'], $fields['email'], $fields['role'], $fields['active'], $id]);
+            $db->prepare("UPDATE users SET name=?,email=?,role=?,active=?,payroll_id=? WHERE id=?")
+               ->execute([$fields['name'], $fields['email'], $fields['role'], $fields['active'], $fields['payroll_id'] !== '' ? $fields['payroll_id'] : null, $id]);
         }
         flash('success', 'User updated.');
         header('Location: ' . APP_URL . '/users/index.php');
@@ -90,6 +92,10 @@ include __DIR__ . '/../layout.php';
                         <option value="employee" <?= $fields['role'] === 'employee' ? 'selected' : '' ?>>Employee</option>
                         <option value="admin" <?= $fields['role'] === 'admin' ? 'selected' : '' ?>>Admin</option>
                     </select>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">Payroll ID <span class="text-muted small">(optional, matches your payroll system)</span></label>
+                    <input type="text" name="payroll_id" class="form-control" maxlength="50" value="<?= e($fields['payroll_id'] ?? '') ?>">
                 </div>
                 <div class="col-md-6 d-flex align-items-end">
                     <div class="form-check mb-2">

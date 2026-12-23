@@ -1,10 +1,11 @@
 <?php
 require_once __DIR__ . '/../auth.php';
 requireLogin();
+require_once __DIR__ . '/../lib/siteentries.php';
 
 $db = getDB();
 $customerId = (int)($_GET['customer_id'] ?? 0);
-$stmt = $db->prepare("SELECT * FROM customers WHERE id = ? AND type = 'commercial'");
+$stmt = $db->prepare("SELECT * FROM customers WHERE id = ?");
 $stmt->execute([$customerId]);
 $customer = $stmt->fetch();
 
@@ -30,6 +31,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $notes        = trim($_POST['notes'] ?? '');
 
     if (isset($_POST['delete_location']) && isAdmin()) {
+        deleteSiteFilesFor($db, 'location_id', $locId);   // the photo files; the database removes the entries
         $db->prepare("DELETE FROM locations WHERE id = ? AND customer_id = ?")->execute([$locId, $customerId]);
         flash('success', 'Location deleted.');
     } elseif ($locId) {
@@ -48,6 +50,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $locations  = $db->prepare("SELECT * FROM locations WHERE customer_id = ? ORDER BY name");
 $locations->execute([$customerId]);
 $locations  = $locations->fetchAll();
+$siteCounts = siteEntryCountsForCustomer($db, $customerId);
 
 // Edit mode
 $editing = null;
@@ -116,7 +119,11 @@ include __DIR__ . '/../layout.php';
                                         <span class="text-muted small">—</span>
                                     <?php endif; ?>
                                 </td>
-                                <td>
+                                <td class="text-nowrap">
+                                    <?php $sc = $siteCounts[(int)$loc['id']] ?? ['total' => 0, 'damage' => 0]; ?>
+                                    <a href="<?= APP_URL ?>/customers/site_log.php?location_id=<?= (int)$loc['id'] ?>" class="btn btn-sm btn-outline-secondary" title="Notes and photos">
+                                        <i class="bi bi-camera"></i> <?= (int)$sc['total'] ?><?= $sc['damage'] ? ' <span class="badge bg-danger">' . (int)$sc['damage'] . ' damage</span>' : '' ?>
+                                    </a>
                                     <a href="?customer_id=<?= $customerId ?>&edit=<?= $loc['id'] ?>" class="btn btn-sm btn-outline-primary">Edit</a>
                                 </td>
                             </tr>
@@ -144,7 +151,7 @@ include __DIR__ . '/../layout.php';
                         <div class="col-12">
                             <label class="form-label">Location Name <span class="text-danger">*</span></label>
                             <input type="text" name="name" class="form-control"
-                                   value="<?= e($editing['name'] ?? '') ?>" placeholder="e.g. Main Office, Warehouse" required>
+                                   value="<?= e($editing['name'] ?? '') ?>" placeholder="e.g. Main Office, Store #12, Lake House, Rental on Oak St" required>
                         </div>
                         <div class="col-12">
                             <label class="form-label">Address</label>
@@ -185,7 +192,7 @@ include __DIR__ . '/../layout.php';
                             </div>
                         </div>
                         <div class="col-12">
-                            <label class="form-label">Notes</label>
+                            <label class="form-label">Site notes <span class="text-muted small">(gate code, parking, pets, hazards. Shown to the crew on their schedule)</span></label>
                             <textarea name="notes" class="form-control" rows="2"><?= e($editing['notes'] ?? '') ?></textarea>
                         </div>
                         <div class="col-12 d-flex justify-content-between">

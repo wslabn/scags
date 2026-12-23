@@ -1,6 +1,8 @@
 <?php
 require_once __DIR__ . '/../auth.php';
 requireLogin();
+require_once __DIR__ . '/../lib/icons.php';
+$extraHead = iconStylesheetTags(['fa'], APP_URL . '/assets/vendor');
 $pageTitle = 'Master Schedule';
 
 $db = getDB();
@@ -182,7 +184,7 @@ include __DIR__ . '/../layout.php';
                                 </td>
                                 <td>
                                     <?= e($job['job_name'] ?: ($job['service_name'] ?? $job['service_type'])) ?>
-                                    <div class="text-muted small"><?= e($job['service_icon'] ?? '') ?> <?= e($job['service_name'] ?? '') ?></div>
+                                    <div class="text-muted small"><?= renderServiceIcon($job['service_icon'] ?? '') ?> <?= e($job['service_name'] ?? '') ?></div>
                                 </td>
                                 <td>
                                     <?php if ($crew): ?>

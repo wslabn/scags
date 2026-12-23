@@ -116,7 +116,7 @@ function updateLabels() {
     document.getElementById('firstNameLabel').innerHTML = (isCom ? 'Company Name' : 'First Name') + ' <span class="text-danger">*</span>';
     document.getElementById('lastNameWrap').style.display  = isCom ? 'none' : '';
     document.getElementById('lastNameRequired').style.display = isCom ? 'none' : '';
-    document.getElementById('addressNote').textContent = isCom ? '(billing address — locations added separately)' : '';
+    document.getElementById('addressNote').textContent = isCom ? '(billing address — locations added separately)' : '(home address — add other properties as locations after saving)';
 }
 document.querySelectorAll('input[name="type"]').forEach(r => r.addEventListener('change', updateLabels));
 updateLabels();

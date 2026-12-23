@@ -1,6 +1,9 @@
 <?php
 require_once __DIR__ . '/../auth.php';
 requireLogin();
+require_once __DIR__ . '/../lib/icons.php';
+require_once __DIR__ . '/../lib/siteentries.php';
+$extraHead = iconStylesheetTags(['fa'], APP_URL . '/assets/vendor');
 require_once __DIR__ . '/../jobs/properties_helper.php';
 $pageTitle = 'My Schedule';
 
@@ -14,7 +17,7 @@ $stmt = $db->prepare("
     SELECT j.*, c.first_name, c.last_name, c.type AS ctype, c.address AS c_address, c.city AS c_city,
            s.name AS service_name, s.icon AS service_icon,
            l.name AS loc_name, l.address AS loc_address, l.city AS loc_city,
-           l.contact_name, l.contact_phone
+           l.contact_name, l.contact_phone, l.notes AS loc_notes
     FROM jobs j
     JOIN customers c ON c.id = j.customer_id
     LEFT JOIN services s ON s.id = j.service_id
@@ -30,6 +33,7 @@ $stmt = $db->prepare("
 $stmt->execute([$from, $to, $user['id'], $user['id']]);
 $jobs = $stmt->fetchAll();
 
+$siteCounts = siteEntryCountsForJobs($db, $jobs);   // [jobId => total / damage entries kept at the job's location]
 $crewMap = [];
 if ($jobs) {
     $jobIds = array_column($jobs, 'id');
@@ -124,7 +128,7 @@ include __DIR__ . '/../layout.php';
                                 <?= e($job['job_name'] ?: ($job['service_name'] ?? '')) ?>
                             </div>
                             <div class="text-muted small">
-                                <?= e($job['service_icon'] ?? '') ?> <?= e($job['service_name'] ?? $job['service_type'] ?? '') ?>
+                                <?= renderServiceIcon($job['service_icon'] ?? '') ?> <?= e($job['service_name'] ?? $job['service_type'] ?? '') ?>
                                 · <?= e($customerName) ?><?= $job['loc_name'] ? ' — ' . e($job['loc_name']) : '' ?>
                             </div>
                             <?php if ($address): ?>
@@ -155,7 +159,7 @@ include __DIR__ . '/../layout.php';
                     <div class="modal-content">
                         <div class="modal-header">
                             <h5 class="modal-title">
-                                <?= e($job['service_icon'] ?? '') ?> <?= e($job['job_name'] ?: ($job['service_name'] ?? 'Job Details')) ?>
+                                <?= renderServiceIcon($job['service_icon'] ?? '') ?> <?= e($job['job_name'] ?: ($job['service_name'] ?? 'Job Details')) ?>
                             </h5>
                             <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                         </div>
@@ -186,6 +190,15 @@ include __DIR__ . '/../layout.php';
                                             <?= e($job['contact_name'] ?? '') ?>
                                             <?= $job['contact_phone'] ? ' · <a href="tel:' . e($job['contact_phone']) . '">' . e($job['contact_phone']) . '</a>' : '' ?>
                                         </dd>
+                                        <?php endif; ?>
+                                        <?php if (trim((string)($job['loc_notes'] ?? '')) !== ''): ?>
+                                        <dt class="text-muted small">Site notes</dt>
+                                        <dd class="border-start border-warning border-3 ps-2"><?= nl2br(e($job['loc_notes'])) ?></dd>
+                                        <?php endif; ?>
+                                        <?php $sc = $siteCounts[$job['id']] ?? ['total' => 0, 'damage' => 0]; ?>
+                                        <?php if ($sc['damage'] > 0): ?>
+                                        <dt class="text-muted small">Existing damage</dt>
+                                        <dd><a href="<?= e(siteLogUrlForJob($job)) ?>&cat=damage" class="text-danger fw-semibold text-decoration-none"><i class="bi bi-exclamation-triangle"></i> <?= (int)$sc['damage'] ?> damage report<?= $sc['damage'] === 1 ? '' : 's' ?> on file. Review before you start.</a></dd>
                                         <?php endif; ?>
                                         <?php if ($crew): ?>
                                         <dt class="text-muted small">Crew</dt>
@@ -221,6 +234,9 @@ include __DIR__ . '/../layout.php';
                                     <i class="bi bi-map"></i> Directions
                                 </a>
                             <?php endif; ?>
+                            <a href="<?= e(siteLogUrlForJob($job)) ?>" class="btn btn-outline-secondary btn-sm">
+                                <i class="bi bi-camera"></i> Notes &amp; Photos<?= ($siteCounts[$job['id']]['total'] ?? 0) ? ' (' . (int)$siteCounts[$job['id']]['total'] . ')' : '' ?>
+                            </a>
                             <?php if (isAdmin()): ?>
                                 <a href="<?= APP_URL ?>/jobs/edit.php?id=<?= $job['id'] ?>" class="btn btn-outline-primary btn-sm">Edit Job</a>
                             <?php endif; ?>

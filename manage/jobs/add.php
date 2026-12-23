@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../auth.php';
 requireLogin();
 require_once __DIR__ . '/properties_helper.php';
+require_once __DIR__ . '/../lib/locations.php';
 require_once __DIR__ . '/crew_notifications.php';
 $pageTitle = 'Add Job';
 
@@ -70,6 +71,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!$fields['customer_id'])  $errors[] = 'Please select a customer.';
     if (!$fields['service_id'])   $errors[] = 'Please select a service.';
     if ($fields['job_name'] === '') $errors[] = 'Job name is required.';
+    if ($locErr = jobLocationError($db, $fields['customer_id'], $fields['location_id'])) $errors[] = $locErr;
 
     if (empty($errors)) {
         // jobs.service_type is NOT NULL; keep it in sync with the selected service name
@@ -104,6 +106,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         sendCrewNotifications($db, $jobId, $crewIds);
 
         flash('success', 'Job added successfully.');
+        // Added already complete: ask an admin whether to invoice it now
+        if ($fields['status'] === 'complete' && isAdmin()) {
+            header('Location: ' . APP_URL . '/invoices/after_complete.php?job_id=' . $jobId);
+            exit;
+        }
         if ($preCustomerId) {
             header('Location: ' . APP_URL . '/customers/view.php?id=' . $fields['customer_id']);
         } else {
@@ -152,7 +159,7 @@ include __DIR__ . '/../layout.php';
                     </select>
                 </div>
 
-                <!-- Location (commercial only) -->
+                <!-- Location (shown when the customer has locations) -->
                 <div class="col-md-6" id="locationWrap" style="<?= empty($locations) ? 'display:none' : '' ?>">
                     <label class="form-label">Location</label>
                     <select name="location_id" class="form-select" id="locationSelect">
@@ -172,7 +179,7 @@ include __DIR__ . '/../layout.php';
                         <option value="">— Select Service —</option>
                         <?php foreach ($services as $svc): ?>
                             <option value="<?= $svc['id'] ?>" <?= (int)$fields['service_id'] === $svc['id'] ? 'selected' : '' ?>>
-                                <?= e($svc['icon'] ?? '') ?> <?= e($svc['name']) ?>
+                                <?= e($svc['name']) ?>
                             </option>
                         <?php endforeach; ?>
                     </select>
@@ -272,12 +279,11 @@ include __DIR__ . '/../layout.php';
 <script>
 document.getElementById('customerSelect').addEventListener('change', function() {
     var customerId = this.value;
-    var selectedType = this.options[this.selectedIndex].dataset.type;
     var wrap = document.getElementById('locationWrap');
     var sel  = document.getElementById('locationSelect');
     sel.innerHTML = '<option value="">— Select Location —</option>';
     wrap.style.display = 'none';
-    if (customerId && selectedType === 'commercial') {
+    if (customerId) {
         fetch('<?= APP_URL ?>/jobs/get_locations.php?customer_id=' + customerId)
             .then(r => r.json())
             .then(function(locs) {
@@ -301,176 +307,6 @@ document.getElementById('serviceSelect').addEventListener('change', function() {
     fetch('<?= APP_URL ?>/jobs/get_props.php?service_id=' + serviceId)
         .then(r => r.text())
         .then(function(html) { inner.innerHTML = html; });
-});
-</script>
-
-<?php include __DIR__ . '/../layout_end.php'; ?>
-
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h4 class="mb-0">Add Job</h4>
-    <a href="<?= APP_URL ?>/jobs/index.php" class="btn btn-outline-secondary btn-sm">← Back</a>
-</div>
-
-<?php if ($errors): ?>
-    <div class="alert alert-danger">
-        <?php foreach ($errors as $err): ?><div><?= e($err) ?></div><?php endforeach; ?>
-    </div>
-<?php endif; ?>
-
-<div class="card border-0 shadow-sm">
-    <div class="card-body">
-        <form method="post" novalidate>
-            <div class="row g-3">
-                <!-- Customer -->
-                <div class="col-md-6">
-                    <label class="form-label">Customer <span class="text-danger">*</span></label>
-                    <select name="customer_id" class="form-select" id="customerSelect" required>
-                        <option value="">— Select Customer —</option>
-                        <?php foreach ($customers as $c): ?>
-                            <option value="<?= $c['id'] ?>"
-                                    data-type="<?= $c['type'] ?>"
-                                    <?= (int)$fields['customer_id'] === $c['id'] ? 'selected' : '' ?>>
-                                <?= e($c['last_name'] ? $c['last_name'] . ', ' . $c['first_name'] : $c['first_name']) ?>
-                            </option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-
-                <!-- Location (commercial only) -->
-                <div class="col-md-6" id="locationWrap" style="<?= empty($locations) ? 'display:none' : '' ?>">
-                    <label class="form-label">Location</label>
-                    <select name="location_id" class="form-select" id="locationSelect">
-                        <option value="">— Select Location —</option>
-                        <?php foreach ($locations as $loc): ?>
-                            <option value="<?= $loc['id'] ?>" <?= (int)$fields['location_id'] === $loc['id'] ? 'selected' : '' ?>>
-                                <?= e($loc['name']) ?>
-                            </option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-
-                <!-- Service -->
-                <div class="col-md-6">
-                    <label class="form-label">Service Type <span class="text-danger">*</span></label>
-                    <select name="service_type" class="form-select" id="serviceTypeSelect">
-                        <option value="">— Select Service —</option>
-                        <?php foreach ($serviceTypes as $st): ?>
-                            <option value="<?= e($st) ?>" <?= $fields['service_type'] === $st ? 'selected' : '' ?>><?= e($st) ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-                <div class="col-md-6" id="customServiceWrap" style="display:none">
-                    <label class="form-label">Custom Service Description</label>
-                    <input type="text" name="custom_service" class="form-control" value="<?= e($fields['custom_service']) ?>">
-                </div>
-
-                <!-- Date & Time -->
-                <div class="col-md-4">
-                    <label class="form-label">Scheduled Date</label>
-                    <input type="date" name="scheduled_date" class="form-control" value="<?= e($fields['scheduled_date']) ?>">
-                </div>
-                <div class="col-md-4">
-                    <label class="form-label">Start Time</label>
-                    <input type="time" name="start_time" class="form-control" value="<?= e($fields['start_time']) ?>">
-                </div>
-                <div class="col-md-4">
-                    <label class="form-label">Price ($)</label>
-                    <input type="number" name="price" class="form-control" step="0.01" min="0"
-                           value="<?= $fields['price'] !== '' && $fields['price'] !== null ? e($fields['price']) : '' ?>">
-                </div>
-
-                <!-- Status -->
-                <div class="col-md-4">
-                    <label class="form-label">Status</label>
-                    <select name="status" class="form-select">
-                        <?php foreach (['scheduled','in_progress','complete','invoiced','paid'] as $s): ?>
-                            <option value="<?= $s ?>" <?= $fields['status'] === $s ? 'selected' : '' ?>>
-                                <?= ucwords(str_replace('_', ' ', $s)) ?>
-                            </option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-
-                <!-- Lead person -->
-                <div class="col-md-4">
-                    <label class="form-label">Lead Person</label>
-                    <select name="assigned_to" class="form-select">
-                        <option value="">— Unassigned —</option>
-                        <?php foreach ($allUsers as $u): ?>
-                            <option value="<?= $u['id'] ?>" <?= (int)$fields['assigned_to'] === $u['id'] ? 'selected' : '' ?>>
-                                <?= e($u['name']) ?>
-                            </option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-
-                <!-- Crew -->
-                <div class="col-md-4">
-                    <label class="form-label">Additional Crew</label>
-                    <div class="border rounded p-2" style="max-height:130px;overflow-y:auto">
-                        <?php foreach ($allUsers as $u): ?>
-                        <div class="form-check">
-                            <input class="form-check-input" type="checkbox" name="crew[]"
-                                   value="<?= $u['id'] ?>" id="crew_<?= $u['id'] ?>"
-                                   <?= in_array($u['id'], $fields['crew']) ? 'checked' : '' ?>>
-                            <label class="form-check-label small" for="crew_<?= $u['id'] ?>">
-                                <?= e($u['name']) ?>
-                            </label>
-                        </div>
-                        <?php endforeach; ?>
-                    </div>
-                    <div class="form-text">Crew members will receive an email notification.</div>
-                </div>
-
-                <!-- Notes -->
-                <div class="col-12">
-                    <label class="form-label">Notes</label>
-                    <textarea name="notes" class="form-control" rows="3"><?= e($fields['notes']) ?></textarea>
-                </div>
-
-                <div class="col-12">
-                    <button type="submit" class="btn btn-primary">Save Job</button>
-                    <a href="<?= APP_URL ?>/jobs/index.php" class="btn btn-outline-secondary ms-2">Cancel</a>
-                </div>
-            </div>
-        </form>
-    </div>
-</div>
-
-<script>
-// Show/hide custom service
-document.getElementById('serviceTypeSelect').addEventListener('change', function() {
-    document.getElementById('customServiceWrap').style.display = this.value === 'Other' ? 'block' : 'none';
-});
-if (document.getElementById('serviceTypeSelect').value === 'Other') {
-    document.getElementById('customServiceWrap').style.display = 'block';
-}
-
-// Load locations when customer changes
-document.getElementById('customerSelect').addEventListener('change', function() {
-    var customerId = this.value;
-    var selectedType = this.options[this.selectedIndex].dataset.type;
-    var wrap = document.getElementById('locationWrap');
-    var sel  = document.getElementById('locationSelect');
-
-    sel.innerHTML = '<option value="">— Select Location —</option>';
-    wrap.style.display = 'none';
-
-    if (customerId && selectedType === 'commercial') {
-        fetch('<?= APP_URL ?>/jobs/get_locations.php?customer_id=' + customerId)
-            .then(r => r.json())
-            .then(function(locs) {
-                if (locs.length) {
-                    locs.forEach(function(l) {
-                        var o = document.createElement('option');
-                        o.value = l.id;
-                        o.textContent = l.name;
-                        sel.appendChild(o);
-                    });
-                    wrap.style.display = 'block';
-                }
-            });
-    }
 });
 </script>
 

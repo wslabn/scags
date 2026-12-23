@@ -15,10 +15,17 @@ if (!$lead) {
     exit;
 }
 
-// Split name into first/last (best effort)
-$nameParts = explode(' ', trim($lead['name']), 2);
-$firstName = $nameParts[0] ?? '';
-$lastName  = $nameParts[1] ?? '';
+// Commercial leads become a commercial customer (the full name is the company name).
+// Residential leads are split into first/last name (best effort).
+$customerType = ($lead['property_type'] ?? 'residential') === 'commercial' ? 'commercial' : 'residential';
+if ($customerType === 'commercial') {
+    $firstName = trim($lead['name']);
+    $lastName  = '';
+} else {
+    $nameParts = explode(' ', trim($lead['name']), 2);
+    $firstName = $nameParts[0] ?? '';
+    $lastName  = $nameParts[1] ?? '';
+}
 
 // Split address into street / city
 $addressParts = explode(',', $lead['address'] ?? '', 2);
@@ -26,9 +33,9 @@ $street = trim($addressParts[0] ?? '');
 $city   = trim($addressParts[1] ?? '');
 
 // Create the customer
-$stmt = $db->prepare("INSERT INTO customers (first_name, last_name, phone, email, address, city, notes) VALUES (?,?,?,?,?,?,?)");
+$stmt = $db->prepare("INSERT INTO customers (type, first_name, last_name, phone, email, address, city, notes) VALUES (?,?,?,?,?,?,?,?)");
 $stmt->execute([
-    $firstName, $lastName,
+    $customerType, $firstName, $lastName,
     $lead['phone'], $lead['email'],
     $street, $city,
     'Converted from lead. Service: ' . $lead['service'] . ($lead['notes'] ? "\n\n" . $lead['notes'] : ''),

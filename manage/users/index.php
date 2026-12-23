@@ -4,7 +4,7 @@ requireAdmin();
 $pageTitle = 'Users';
 
 $db    = getDB();
-$users = $db->query("SELECT id, name, email, role, active, created_at FROM users ORDER BY name")->fetchAll();
+$users = $db->query("SELECT id, name, email, role, active, payroll_id, created_at FROM users ORDER BY name")->fetchAll();
 
 $successMsg = flash('success');
 include __DIR__ . '/../layout.php';
@@ -30,6 +30,7 @@ include __DIR__ . '/../layout.php';
                         <th>Name</th>
                         <th>Email</th>
                         <th>Role</th>
+                        <th>Payroll ID</th>
                         <th>Status</th>
                         <th>Added</th>
                         <th></th>
@@ -41,6 +42,7 @@ include __DIR__ . '/../layout.php';
                         <td><?= e($u['name']) ?></td>
                         <td><?= e($u['email']) ?></td>
                         <td><span class="badge bg-<?= $u['role'] === 'admin' ? 'primary' : 'secondary' ?>"><?= e($u['role']) ?></span></td>
+                        <td class="text-muted"><?= e($u['payroll_id'] ?? '') ?: '–' ?></td>
                         <td>
                             <?php if ($u['active']): ?>
                                 <span class="badge bg-success">Active</span>

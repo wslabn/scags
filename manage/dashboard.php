@@ -11,15 +11,37 @@ $stmt = $db->prepare("SELECT COUNT(*) FROM jobs WHERE MONTH(scheduled_date) = MO
 $stmt->execute();
 $jobsThisMonth = $stmt->fetchColumn();
 
-// Revenue collected this month (paid jobs)
-$stmt = $db->prepare("SELECT COALESCE(SUM(price),0) FROM jobs WHERE status = 'paid' AND MONTH(scheduled_date) = MONTH(CURDATE()) AND YEAR(scheduled_date) = YEAR(CURDATE())");
+// Revenue collected this month: invoices paid this month (before tax, by payment date), plus
+// jobs marked paid by hand that are not on any invoice (by scheduled date).
+$stmt = $db->prepare("
+    SELECT COALESCE((SELECT SUM(subtotal) FROM invoices
+                     WHERE status = 'paid' AND MONTH(paid_date) = MONTH(CURDATE()) AND YEAR(paid_date) = YEAR(CURDATE())), 0)
+         + COALESCE((SELECT SUM(price) FROM jobs j
+                     WHERE j.status = 'paid' AND MONTH(j.scheduled_date) = MONTH(CURDATE()) AND YEAR(j.scheduled_date) = YEAR(CURDATE())
+                       AND NOT EXISTS (SELECT 1 FROM invoice_items ii WHERE ii.job_id = j.id)), 0)
+");
 $stmt->execute();
 $revenueThisMonth = $stmt->fetchColumn();
 
-// Outstanding (invoiced but not paid)
-$stmt = $db->prepare("SELECT COALESCE(SUM(price),0) FROM jobs WHERE status = 'invoiced'");
+// Outstanding: unpaid invoices (including tax), plus jobs marked invoiced by hand that are not on any invoice
+$stmt = $db->prepare("
+    SELECT COALESCE((SELECT SUM(total) FROM invoices WHERE status = 'open'), 0)
+         + COALESCE((SELECT SUM(price) FROM jobs j
+                     WHERE j.status = 'invoiced'
+                       AND NOT EXISTS (SELECT 1 FROM invoice_items ii WHERE ii.job_id = j.id)), 0)
+");
 $stmt->execute();
 $outstanding = $stmt->fetchColumn();
+
+// Ready to bill: completed jobs not on any invoice, plus drafts. Not counted as outstanding.
+$stmt = $db->prepare("
+    SELECT COALESCE((SELECT SUM(j.price) FROM jobs j
+                     WHERE j.status = 'complete'
+                       AND NOT EXISTS (SELECT 1 FROM invoice_items ii WHERE ii.job_id = j.id)), 0)
+         + COALESCE((SELECT SUM(total) FROM invoices WHERE status = 'draft'), 0)
+");
+$stmt->execute();
+$readyToBill = $stmt->fetchColumn();
 
 // Expenses this month
 $stmt = $db->prepare("SELECT COALESCE(SUM(amount),0) FROM expenses WHERE MONTH(expense_date) = MONTH(CURDATE()) AND YEAR(expense_date) = YEAR(CURDATE())");
@@ -48,9 +70,11 @@ $followUps = $db->query("
 // Scheduled jobs upcoming (next 7 days)
 $stmt = $db->prepare("
     SELECT j.id, j.scheduled_date, j.service_type, j.status, j.price,
-           c.first_name, c.last_name, c.address, c.city
+           c.first_name, c.last_name, c.address, c.city,
+           l.name AS loc_name, l.city AS loc_city
     FROM jobs j
     JOIN customers c ON c.id = j.customer_id
+    LEFT JOIN locations l ON l.id = j.location_id
     WHERE j.status IN ('scheduled','in_progress')
     AND j.scheduled_date BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 7 DAY)
     ORDER BY j.scheduled_date ASC
@@ -105,6 +129,7 @@ $statusColors = [
     </div>
     <div class="col-sm-6 col-xl-4">
         <div class="card border-0 shadow-sm h-100">
+            <?php if (isAdmin()): ?><a href="<?= APP_URL ?>/invoices/index.php?status=unpaid" class="text-decoration-none text-dark"><?php endif; ?>
             <div class="card-body d-flex align-items-center gap-3">
                 <div class="stat-icon bg-warning-subtle text-warning rounded-3 p-3 fs-3">
                     <i class="bi bi-hourglass-split"></i>
@@ -114,6 +139,22 @@ $statusColors = [
                     <div class="text-muted small">Outstanding Invoices</div>
                 </div>
             </div>
+            <?php if (isAdmin()): ?></a><?php endif; ?>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-4">
+        <div class="card border-0 shadow-sm h-100">
+            <?php if (isAdmin()): ?><a href="<?= APP_URL ?>/invoices/index.php" class="text-decoration-none text-dark"><?php endif; ?>
+            <div class="card-body d-flex align-items-center gap-3">
+                <div class="stat-icon bg-primary-subtle text-primary rounded-3 p-3 fs-3">
+                    <i class="bi bi-inbox-fill"></i>
+                </div>
+                <div>
+                    <div class="fs-2 fw-bold">$<?= number_format($readyToBill, 2) ?></div>
+                    <div class="text-muted small">Ready to Bill</div>
+                </div>
+            </div>
+            <?php if (isAdmin()): ?></a><?php endif; ?>
         </div>
     </div>
     <div class="col-sm-6 col-xl-4">
@@ -207,8 +248,12 @@ $statusColors = [
                             <tr>
                                 <td><?= e(date('M j', strtotime($job['scheduled_date']))) ?></td>
                                 <td>
-                                    <?= e($job['first_name'] . ' ' . $job['last_name']) ?>
-                                    <div class="text-muted small"><?= e($job['city']) ?></div>
+                                    <?= e(trim($job['first_name'] . ' ' . $job['last_name'])) ?>
+                                    <?php if ($job['loc_name']): ?>
+                                        <div class="small fw-semibold"><i class="bi bi-geo-alt"></i> <?= e($job['loc_name']) ?><?= $job['loc_city'] ? ' <span class="text-muted fw-normal">· ' . e($job['loc_city']) . '</span>' : '' ?></div>
+                                    <?php else: ?>
+                                        <div class="text-muted small"><?= e($job['city']) ?></div>
+                                    <?php endif; ?>
                                 </td>
                                 <td><?= e($job['service_type']) ?></td>
                                 <td><?= $job['price'] ? '$' . number_format($job['price'], 2) : '–' ?></td>

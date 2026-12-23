@@ -16,17 +16,19 @@ if ($status !== '') {
     $params[] = $status;
 }
 if ($search !== '') {
-    $where[] = '(c.first_name LIKE ? OR c.last_name LIKE ? OR j.service_type LIKE ?)';
+    $where[] = '(c.first_name LIKE ? OR c.last_name LIKE ? OR j.service_type LIKE ? OR l.name LIKE ? OR l.address LIKE ? OR l.city LIKE ?)';
     $like = '%' . $search . '%';
-    $params = array_merge($params, [$like, $like, $like]);
+    $params = array_merge($params, [$like, $like, $like, $like, $like, $like]);
 }
 
 $whereSQL = $where ? 'WHERE ' . implode(' AND ', $where) : '';
 
 $stmt = $db->prepare("
-    SELECT j.*, c.first_name, c.last_name, c.city, u.name AS assigned_name
+    SELECT j.*, c.first_name, c.last_name, c.city, u.name AS assigned_name,
+           l.name AS loc_name, l.city AS loc_city
     FROM jobs j
     JOIN customers c ON c.id = j.customer_id
+    LEFT JOIN locations l ON l.id = j.location_id
     LEFT JOIN users u ON u.id = j.assigned_to
     $whereSQL
     ORDER BY j.scheduled_date DESC
@@ -99,9 +101,13 @@ include __DIR__ . '/../layout.php';
                         <td><?= $job['scheduled_date'] ? e(date('M j, Y', strtotime($job['scheduled_date']))) : '–' ?></td>
                         <td>
                             <a href="<?= APP_URL ?>/customers/view.php?id=<?= $job['customer_id'] ?>" class="text-decoration-none">
-                                <?= e($job['first_name'] . ' ' . $job['last_name']) ?>
+                                <?= e(trim($job['first_name'] . ' ' . $job['last_name'])) ?>
                             </a>
-                            <div class="text-muted small"><?= e($job['city'] ?? '') ?></div>
+                            <?php if ($job['loc_name']): ?>
+                                <div class="small fw-semibold"><i class="bi bi-geo-alt"></i> <?= e($job['loc_name']) ?><?= $job['loc_city'] ? ' <span class="text-muted fw-normal">· ' . e($job['loc_city']) . '</span>' : '' ?></div>
+                            <?php else: ?>
+                                <div class="text-muted small"><?= e($job['city'] ?? '') ?></div>
+                            <?php endif; ?>
                         </td>
                         <td><?= e($job['service_type']) ?></td>
                         <td><?= $job['price'] ? '$' . number_format($job['price'], 2) : '–' ?></td>

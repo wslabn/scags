@@ -42,6 +42,7 @@ function sendCrewNotifications(PDO $db, int $jobId, array $crewIds): void {
             $mail->Password   = SMTP_PASS;
             $mail->SMTPSecure = PHPMailer::ENCRYPTION_SMTPS;
             $mail->Port       = SMTP_PORT;
+            $mail->Timeout    = 10;
             $mail->setFrom(SMTP_FROM, SMTP_FROM_NAME);
             $mail->addAddress($user['email'], $user['name']);
 

@@ -1,5 +1,7 @@
 <?php
 require_once __DIR__ . '/../auth.php';
+require_once __DIR__ . '/../lib/invoices.php';
+require_once __DIR__ . '/../lib/siteentries.php';
 requireLogin();
 
 $db = getDB();
@@ -18,10 +20,15 @@ $errors = [];
 $fields = $customer;
 
 if (isset($_POST['delete_customer']) && isAdmin()) {
-    $db->prepare("DELETE FROM customers WHERE id = ?")->execute([$id]);
-    flash('success', 'Customer deleted.');
-    header('Location: ' . APP_URL . '/customers/index.php');
-    exit;
+    if (customerHasInvoices($db, $id)) {
+        $errors[] = 'This customer has invoices and cannot be deleted. Invoices are kept for your records.';
+    } else {
+        deleteSiteFilesFor($db, 'customer_id', $id);   // the photo files; the database removes the entries
+        $db->prepare("DELETE FROM customers WHERE id = ?")->execute([$id]);
+        flash('success', 'Customer deleted.');
+        header('Location: ' . APP_URL . '/customers/index.php');
+        exit;
+    }
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['delete_customer'])) {

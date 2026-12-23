@@ -1,6 +1,8 @@
 <?php
 require_once __DIR__ . '/../auth.php';
 requireAdmin();
+require_once __DIR__ . '/../lib/icons.php';
+$extraHead = iconStylesheetTags(['fa'], APP_URL . '/assets/vendor');
 
 $db        = getDB();
 $serviceId = (int)($_GET['service_id'] ?? 0);
@@ -59,7 +61,7 @@ include __DIR__ . '/../layout.php';
 <div class="d-flex justify-content-between align-items-center mb-4">
     <div>
         <h4 class="mb-0">
-            <?= e($service['icon'] ?? '') ?> <?= e($service['name']) ?>
+            <?= renderServiceIcon($service['icon'] ?? '') ?> <?= e($service['name']) ?>
             <span class="text-muted fw-normal fs-6">— Property Fields</span>
         </h4>
     </div>

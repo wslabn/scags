@@ -1,6 +1,8 @@
 <?php
 require_once __DIR__ . '/../auth.php';
+require_once __DIR__ . '/../lib/icons.php';
 requireAdmin();
+$extraHead = iconStylesheetTags(['fa'], APP_URL . '/assets/vendor');
 $pageTitle = 'Services';
 
 $db       = getDB();
@@ -45,7 +47,7 @@ include __DIR__ . '/../layout.php';
                     ?>
                     <tr>
                         <td class="text-muted"><?= (int)$svc['sort_order'] ?></td>
-                        <td style="font-size:24px"><?= e($svc['icon'] ?? '') ?></td>
+                        <td style="font-size:24px"><?= renderServiceIcon($svc['icon'] ?? '') ?></td>
                         <td class="fw-semibold"><?= e($svc['name']) ?></td>
                         <td class="text-muted small"><?= e($svc['description'] ?? '') ?></td>
                         <td>

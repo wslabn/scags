@@ -1,5 +1,7 @@
 <?php
 require_once __DIR__ . '/../auth.php';
+require_once __DIR__ . '/../lib/invoices.php';
+require_once __DIR__ . '/../lib/siteentries.php';
 requireLogin();
 
 $db = getDB();
@@ -28,12 +30,28 @@ $stmt = $db->prepare("
 $stmt->execute([$id]);
 $jobs = $stmt->fetchAll();
 
-// Locations (commercial only)
-$locations = [];
-if ($isCommercial) {
-    $lstmt = $db->prepare("SELECT * FROM locations WHERE customer_id = ? ORDER BY name");
-    $lstmt->execute([$id]);
-    $locations = $lstmt->fetchAll();
+// Locations (any customer can have more than one service location)
+$lstmt = $db->prepare("SELECT * FROM locations WHERE customer_id = ? ORDER BY name");
+$lstmt->execute([$id]);
+$locations = $lstmt->fetchAll();
+
+$siteCounts = siteEntryCountsForCustomer($db, $id);
+
+// Invoices (admin only)
+$invoices = [];
+if (isAdmin()) {
+    $istmt = $db->prepare("SELECT * FROM invoices WHERE customer_id = ? ORDER BY issue_date DESC, id DESC");
+    $istmt->execute([$id]);
+    $invoices = $istmt->fetchAll();
+}
+
+$unbilled = ['n' => 0, 'total' => 0];
+if (isAdmin()) {
+    $ustmt = $db->prepare("SELECT COUNT(*) AS n, COALESCE(SUM(j.price),0) AS total FROM jobs j
+                           WHERE j.customer_id = ? AND j.status = 'complete'
+                             AND NOT EXISTS (SELECT 1 FROM invoice_items ii WHERE ii.job_id = j.id)");
+    $ustmt->execute([$id]);
+    $unbilled = $ustmt->fetch();
 }
 
 $statusColors = [
@@ -61,9 +79,12 @@ include __DIR__ . '/../layout.php';
         <a href="<?= APP_URL ?>/jobs/add.php?customer_id=<?= $id ?>" class="btn btn-primary btn-sm">
             <i class="bi bi-plus-lg"></i> New Job
         </a>
-        <?php if ($isCommercial): ?>
         <a href="<?= APP_URL ?>/customers/locations.php?customer_id=<?= $id ?>" class="btn btn-outline-secondary btn-sm">
             <i class="bi bi-geo-alt"></i> Locations
+        </a>
+        <?php if (isAdmin()): ?>
+        <a href="<?= APP_URL ?>/invoices/add.php?customer_id=<?= $id ?>" class="btn btn-outline-primary btn-sm">
+            <i class="bi bi-file-earmark-text"></i> New Invoice
         </a>
         <?php endif; ?>
         <a href="<?= APP_URL ?>/customers/edit.php?id=<?= $id ?>" class="btn btn-outline-secondary btn-sm">Edit</a>
@@ -103,8 +124,7 @@ include __DIR__ . '/../layout.php';
             </div>
         </div>
 
-        <!-- Locations summary (commercial) -->
-        <?php if ($isCommercial): ?>
+        <!-- Locations summary -->
         <div class="card border-0 shadow-sm">
             <div class="card-header bg-white d-flex justify-content-between align-items-center">
                 <strong>Locations</strong>
@@ -112,7 +132,10 @@ include __DIR__ . '/../layout.php';
             </div>
             <div class="card-body p-0">
                 <?php if (empty($locations)): ?>
-                    <p class="text-muted p-3 mb-0 small">No locations yet. <a href="<?= APP_URL ?>/customers/locations.php?customer_id=<?= $id ?>">Add one →</a></p>
+                    <p class="text-muted p-3 mb-0 small">No locations yet. Add one for each property or site this customer has. <a href="<?= APP_URL ?>/customers/locations.php?customer_id=<?= $id ?>">Add one →</a></p>
+                    <?php $sc = $siteCounts[0] ?? ['total' => 0, 'damage' => 0]; ?>
+                    <div class="px-3 pb-3"><a href="<?= APP_URL ?>/customers/site_log.php?customer_id=<?= $id ?>" class="small text-decoration-none">
+                        <i class="bi bi-camera"></i> Notes &amp; photos (<?= (int)$sc['total'] ?>)<?= $sc['damage'] ? ' <span class="badge bg-danger">' . (int)$sc['damage'] . ' damage</span>' : '' ?></a></div>
                 <?php else: ?>
                 <ul class="list-group list-group-flush">
                     <?php foreach ($locations as $loc): ?>
@@ -124,14 +147,53 @@ include __DIR__ . '/../layout.php';
                         <?php if ($loc['contact_name']): ?>
                             <div class="text-muted" style="font-size:12px"><?= e($loc['contact_name']) ?><?= $loc['billing_contact'] ? ' <span class="badge bg-success" style="font-size:10px">billing</span>' : '' ?></div>
                         <?php endif; ?>
+                        <?php $sc = $siteCounts[(int)$loc['id']] ?? ['total' => 0, 'damage' => 0]; ?>
+                        <a href="<?= APP_URL ?>/customers/site_log.php?location_id=<?= (int)$loc['id'] ?>" class="small text-decoration-none">
+                            <i class="bi bi-camera"></i> Notes &amp; photos (<?= (int)$sc['total'] ?>)<?= $sc['damage'] ? ' <span class="badge bg-danger">' . (int)$sc['damage'] . ' damage</span>' : '' ?>
+                        </a>
                     </li>
                     <?php endforeach; ?>
                 </ul>
                 <?php endif; ?>
             </div>
         </div>
-        <?php endif; ?>
     </div>
+
+    <?php if (isAdmin()): ?>
+    <!-- Invoices -->
+    <div class="col-md-4 order-md-3">
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                <strong>Invoices</strong>
+                <a href="<?= APP_URL ?>/invoices/add.php?customer_id=<?= $id ?>" class="btn btn-sm btn-outline-primary">New</a>
+            </div>
+            <div class="card-body p-0">
+                <?php if ((int)$unbilled['n'] > 0): ?>
+                    <div class="p-3 border-bottom bg-primary-subtle small">
+                        <i class="bi bi-inbox-fill"></i> <strong>Ready to bill:</strong>
+                        <?= (int)$unbilled['n'] ?> completed job<?= (int)$unbilled['n'] === 1 ? '' : 's' ?> (<?= e(money($unbilled['total'])) ?>)
+                        <a href="<?= APP_URL ?>/invoices/add.php?customer_id=<?= $id ?>" class="fw-semibold ms-1">Invoice them →</a>
+                    </div>
+                <?php endif; ?>
+                <?php if (empty($invoices)): ?>
+                    <p class="text-muted p-3 mb-0 small">No invoices yet.</p>
+                <?php else: ?>
+                <ul class="list-group list-group-flush">
+                    <?php foreach ($invoices as $inv): [$ilabel, $icolor] = invoiceStatusBadge($inv); ?>
+                    <li class="list-group-item py-2 d-flex justify-content-between align-items-center">
+                        <div>
+                            <a href="<?= APP_URL ?>/invoices/view.php?id=<?= (int)$inv['id'] ?>" class="fw-semibold small text-decoration-none"><?= e($inv['invoice_number']) ?></a>
+                            <div class="text-muted" style="font-size:12px"><?= e(date('M j, Y', strtotime($inv['issue_date']))) ?> · <?= e(money($inv['total'])) ?></div>
+                        </div>
+                        <span class="badge bg-<?= $icolor ?>"><?= e($ilabel) ?></span>
+                    </li>
+                    <?php endforeach; ?>
+                </ul>
+                <?php endif; ?>
+            </div>
+        </div>
+    </div>
+    <?php endif; ?>
 
     <!-- Job history -->
     <div class="col-md-8">
@@ -147,7 +209,7 @@ include __DIR__ . '/../layout.php';
                             <tr>
                                 <th>Date</th>
                                 <th>Time</th>
-                                <?php if ($isCommercial): ?><th>Location</th><?php endif; ?>
+                                <?php if ($locations): ?><th>Location</th><?php endif; ?>
                                 <th>Service</th>
                                 <th>Price</th>
                                 <th>Status</th>
@@ -159,7 +221,7 @@ include __DIR__ . '/../layout.php';
                             <tr>
                                 <td><?= $job['scheduled_date'] ? e(date('M j, Y', strtotime($job['scheduled_date']))) : '–' ?></td>
                                 <td><?= $job['start_time'] ? e(date('g:i A', strtotime($job['start_time']))) : '–' ?></td>
-                                <?php if ($isCommercial): ?>
+                                <?php if ($locations): ?>
                                 <td><?= e($job['location_name'] ?? '–') ?></td>
                                 <?php endif; ?>
                                 <td><?= e($job['service_type']) ?></td>

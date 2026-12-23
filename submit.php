@@ -41,6 +41,7 @@ try {
     $db   = getDB();
     $stmt = $db->prepare("INSERT INTO quote_requests (service, name, phone, email, address, message) VALUES (?,?,?,?,?,?)");
     $stmt->execute([$service, $name, $phone, $email, $address, $message]);
+    $requestId = (int)$db->lastInsertId();
 } catch (\Throwable $e) {
     error_log('Quote save error: ' . $e->getMessage());
     echo json_encode(['success' => false, 'message' => 'Could not save your request. Please call us directly.']);
@@ -58,7 +59,10 @@ while (ob_get_level() > 0) ob_end_flush();
 flush();
 if (function_exists('fastcgi_finish_request')) fastcgi_finish_request();
 
-// Send email notification
+// Send email notification and remember the result
+$mail        = null;
+$emailStatus = 'sent';
+$emailError  = null;
 try {
     $mail = new PHPMailer(true);
     $mail->isSMTP();
@@ -101,7 +105,17 @@ try {
 
     $mail->send();
 } catch (\Throwable $e) {
-    // Email failed but submission was saved — still return success
-    // Log the error silently
-    error_log('PHPMailer error: ' . ($mail->ErrorInfo ?: $e->getMessage()));
+    // Email failed but submission was saved — the visitor already got a success response
+    $emailStatus = 'failed';
+    $emailError  = substr(($mail ? $mail->ErrorInfo : '') ?: $e->getMessage(), 0, 255);
+    error_log('PHPMailer error: ' . $emailError);
+}
+
+// Store the result so it shows on the inquiry page. A failure here (for example, a database
+// that has not had migration 003 yet) must never affect the form, so it is only logged.
+try {
+    $db->prepare("UPDATE quote_requests SET email_status = ?, email_error = ?, email_attempted_at = NOW() WHERE id = ?")
+       ->execute([$emailStatus, $emailError, $requestId]);
+} catch (\Throwable $e) {
+    error_log('Could not record email status for inquiry ' . $requestId . ': ' . $e->getMessage());
 }
