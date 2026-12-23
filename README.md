@@ -419,7 +419,7 @@ After the first upload, push changes to the live server with `scripts/deploy.sh`
 
 What the script does and does not do:
 - It sends **only committed files** (it exports the last commit), so uncommitted edits, your local `config.php` and the photos folder can never go live by accident. It refuses to run with uncommitted changes or from any branch except `main`
-- It leaves out `install.sql`, the migrations, `docs/`, the demo walkthrough, the README and the scripts themselves
+- It leaves out `install.sql`, the migrations, `docs/`, the design mockup in `assets/`, the demo walkthrough, the README and the scripts themselves
 - It **never deletes anything** on the server, so the live `config.php` and photos are safe. A file you delete from the project must be deleted on the server by hand
 - Files arrive with the right permissions (644 for files, 755 for folders)
 - Your SSH key has a passphrase, so you type it when the script connects

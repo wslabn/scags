@@ -9,7 +9,8 @@
 #
 # Only committed files are ever sent. The script exports the last commit with `git archive`, so
 # uncommitted edits, your local manage/config.php and the manage/uploads photos cannot go live
-# by accident. Setup files (install.sql, migrations, docs, the demo walkthrough) are left out.
+# by accident. Setup files (install.sql, migrations, docs, the demo walkthrough) and the design
+# mockup in assets/ are left out.
 # Nothing is deleted on the server: the live config.php and photos are never touched, and a file
 # you remove from the project has to be removed on the server by hand.
 set -euo pipefail
@@ -60,7 +61,7 @@ trap 'rm -rf "$TMP"' EXIT
 git archive HEAD | tar -x -C "$TMP"
 
 # Files that must never be on the live site
-rm -rf "$TMP/scripts" "$TMP/docs" "$TMP/README.md" "$TMP/.gitignore" \
+rm -rf "$TMP/scripts" "$TMP/docs" "$TMP/assets" "$TMP/README.md" "$TMP/.gitignore" \
        "$TMP/manage/install.sql" "$TMP/manage/migrations" "$TMP/manage/walkthrough.php" "$TMP/manage/config.example.php"
 
 # ---- where to
