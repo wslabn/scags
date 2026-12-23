@@ -406,7 +406,23 @@ Other settings in `config.php`:
 - [ ] Block web access to `manage/install.sql`, `manage/migrations/` and `manage/config.example.php` (for example with a deny rule in cPanel), or delete them from the live server after installing
 - [ ] Delete `manage/walkthrough.php` and `docs/` if you do not want them on the live site
 - [ ] Rename or delete any old `index.html`
+- [ ] Set up `scripts/deploy.sh` (step 7) and do a `--dry-run` before the first real deploy; back up the site folder and database first
 - [ ] Remove demo customers, jobs and entries (the walkthrough page ends with the command)
+
+### 7. Deploying updates
+After the first upload, push changes to the live server with `scripts/deploy.sh` (run from this project folder on your development machine):
+
+1. **One time:** in cPanel create an SSH key (Manage SSH Keys), authorize it, and save the private key on your development machine, for example as `~/.ssh/namecheap_deploy` with `chmod 600`. Test it: `ssh -i ~/.ssh/namecheap_deploy -p 21098 CPANELUSER@SERVERNAME` (Namecheap uses port 21098)
+2. **One time:** copy `scripts/deploy.env.example` to `scripts/deploy.env` and fill in the user, server name, key path and the folder the live site is in. This file stays on your machine and is never committed
+3. **Each update:** commit your changes, then `scripts/deploy.sh --dry-run` to see what would change, then `scripts/deploy.sh` and confirm. Also `git push` so GitHub matches the live site
+4. **If it prints "DATABASE: run these new migration files"**, run them on the live database. A deploy never changes the database
+
+What the script does and does not do:
+- It sends **only committed files** (it exports the last commit), so uncommitted edits, your local `config.php` and the photos folder can never go live by accident. It refuses to run with uncommitted changes or from any branch except `main`
+- It leaves out `install.sql`, the migrations, `docs/`, the demo walkthrough, the README and the scripts themselves
+- It **never deletes anything** on the server, so the live `config.php` and photos are safe. A file you delete from the project must be deleted on the server by hand
+- Files arrive with the right permissions (644 for files, 755 for folders)
+- Your SSH key has a passphrase, so you type it when the script connects
 
 ---
 
