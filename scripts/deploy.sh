@@ -86,7 +86,8 @@ fi
 
 # No --delete: the live config.php and photos can never be removed by a deploy.
 # --checksum: compare file contents, so a re-deploy of unchanged files copies nothing.
-rsync -rltz --checksum --itemize-changes --chmod=D755,F644 \
+# -p with --chmod: files always arrive 644 and folders 755, whatever umask the machines use.
+rsync -rltpz --checksum --itemize-changes --chmod=D755,F644 \
       --exclude 'manage/config.php' --exclude 'manage/uploads' \
       ${RSYNC_RSH[@]+"${RSYNC_RSH[@]}"} $DRY "$TMP"/ "$TARGET"
 
