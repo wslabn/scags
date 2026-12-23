@@ -85,10 +85,17 @@ if [ -z "$DRY" ] && [ -z "${DEPLOY_YES:-}" ]; then
     [ "$answer" = "y" ] || [ "$answer" = "Y" ] || { echo "Cancelled."; exit 0; }
 fi
 
+# Permissions: the exported copy is set to 644 (files) and 755 (folders) here, and rsync is NOT asked
+# to preserve or change permissions on the server. New files and folders arrive 644/755, while
+# folders that already exist (including public_html itself, which cPanel keeps at 750) are left
+# exactly as they are.
+find "$TMP" -type d -exec chmod 755 {} +
+find "$TMP" -type f -exec chmod 644 {} +
+
 # No --delete: the live config.php and photos can never be removed by a deploy.
 # --checksum: compare file contents, so a re-deploy of unchanged files copies nothing.
-# -p with --chmod: files always arrive 644 and folders 755, whatever umask the machines use.
-rsync -rltpz --checksum --itemize-changes --chmod=D755,F644 \
+# --omit-dir-times: do not touch the modified time of folders that already exist.
+rsync -rltz --omit-dir-times --checksum --itemize-changes \
       --exclude 'manage/config.php' --exclude 'manage/uploads' \
       ${RSYNC_RSH[@]+"${RSYNC_RSH[@]}"} $DRY "$TMP"/ "$TARGET"
 
