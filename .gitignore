@@ -19,3 +19,7 @@ manage/config.local.php
 
 # Customer photos: never commit these
 manage/uploads/
+
+# Deploy settings stay on this machine
+scripts/deploy.env
+scripts/.last_deployed
